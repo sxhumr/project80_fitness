@@ -1,0 +1,234 @@
+import { and, eq, inArray, like } from 'drizzle-orm'
+import type { BatchItem } from 'drizzle-orm/batch'
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import type {
+  BodyEntry,
+  BonusWalk,
+  CheckIn,
+  LoggedSession,
+  Performance,
+  Settings,
+  Week,
+} from '@project80/shared'
+import type { Db } from '../db/client.js'
+import {
+  bodyEntries,
+  bonusWalks,
+  bossWins,
+  checkIns,
+  performances,
+  sessionLogs,
+  settings,
+} from '../db/schema.js'
+
+export interface StoredBossWin {
+  week: Week
+  metric?: string
+  date: string
+}
+
+/** Everything the game rules need for one account, read in one go. */
+export interface GameRecords {
+  settings: Settings & { fixedToday: string | null }
+  logs: LoggedSession[]
+  walks: BonusWalk[]
+  performances: Performance[]
+  bossWins: StoredBossWin[]
+  body: BodyEntry[]
+  checkIns: CheckIn[]
+}
+
+type Write = BatchItem<'sqlite'>
+
+const undefinedIfNull = <T>(v: T | null): T | undefined => (v === null ? undefined : v)
+
+/**
+ * Data access for game records. Every query is scoped to one account.
+ * Writes are returned as batch items so a service can apply several in one atomic batch.
+ */
+export function gameRepository(db: Db, accountId: number) {
+  const mine = (table: { accountId: AnySQLiteColumn }) => eq(table.accountId, accountId)
+
+  return {
+    async load(): Promise<GameRecords> {
+      const [s, logs, walks, perfs, wins, body, ins] = await db.batch([
+        db.select().from(settings).where(eq(settings.accountId, accountId)),
+        db.select().from(sessionLogs).where(mine(sessionLogs)),
+        db.select().from(bonusWalks).where(mine(bonusWalks)),
+        db.select().from(performances).where(mine(performances)),
+        db.select().from(bossWins).where(mine(bossWins)),
+        db.select().from(bodyEntries).where(mine(bodyEntries)),
+        db.select().from(checkIns).where(mine(checkIns)),
+      ])
+      const row = s[0]
+      return {
+        settings: {
+          targetWeight: row?.targetWeight ?? null,
+          timeZone: row?.timeZone ?? 'UTC',
+          fixedToday: row?.fixedToday ?? null,
+        },
+        logs: logs.map((l) => ({
+          id: l.sessionId,
+          status: l.status,
+          date: l.date,
+          reason: undefinedIfNull(l.reason),
+          sets: undefinedIfNull(l.sets),
+          minutes: undefinedIfNull(l.minutes),
+          km: undefinedIfNull(l.km),
+          note: undefinedIfNull(l.note),
+          details: undefinedIfNull(l.details),
+          source: l.source,
+          verified: l.verified,
+        })),
+        walks: walks.map((w) => ({
+          id: `walk-${w.date}`,
+          date: w.date,
+          minutes: w.minutes,
+          source: w.source,
+        })),
+        performances: perfs.map((p) => ({ id: p.id, metric: p.metric, value: p.value, date: p.date })),
+        bossWins: wins.map((w) => ({
+          week: w.week as Week,
+          metric: undefinedIfNull(w.metric),
+          date: w.date,
+        })),
+        body: body.map((b) => ({ id: `${b.type}-${b.date}`, type: b.type, date: b.date, value: b.value })),
+        checkIns: ins.map((c) => ({
+          week: c.week as Week,
+          feel: c.feel,
+          result: c.result,
+          submittedOn: c.submittedOn,
+        })),
+      }
+    },
+
+    /** Applies writes atomically: all of them or none. */
+    async apply(writes: Write[]): Promise<void> {
+      if (writes.length === 0) return
+      const [first, ...rest] = writes
+      await db.batch([first, ...rest] as [Write, ...Write[]])
+    },
+
+    putLog(log: LoggedSession): Write {
+      const values = {
+        accountId,
+        sessionId: log.id,
+        status: log.status,
+        date: log.date,
+        reason: log.reason ?? null,
+        sets: log.sets ?? null,
+        minutes: log.minutes ?? null,
+        km: log.km ?? null,
+        note: log.note ?? null,
+        details: log.details ?? null,
+        source: log.source,
+        verified: log.verified,
+      }
+      // Logging a session again replaces it, so a session can never pay twice.
+      return db
+        .insert(sessionLogs)
+        .values(values)
+        .onConflictDoUpdate({ target: [sessionLogs.accountId, sessionLogs.sessionId], set: values })
+    },
+
+    deleteLog(sessionId: string): Write {
+      return db.delete(sessionLogs).where(and(mine(sessionLogs), eq(sessionLogs.sessionId, sessionId)))
+    },
+
+    deleteMissedLogs(sessionIds: string[]): Write {
+      return db
+        .delete(sessionLogs)
+        .where(
+          and(
+            mine(sessionLogs),
+            eq(sessionLogs.status, 'missed'),
+            inArray(sessionLogs.sessionId, sessionIds),
+          ),
+        )
+    },
+
+    putWalk(date: string, minutes: number): Write {
+      return db
+        .insert(bonusWalks)
+        .values({ accountId, date, minutes, source: 'manual' })
+        .onConflictDoUpdate({ target: [bonusWalks.accountId, bonusWalks.date], set: { minutes } })
+    },
+
+    deleteWalk(date: string): Write {
+      return db.delete(bonusWalks).where(and(mine(bonusWalks), eq(bonusWalks.date, date)))
+    },
+
+    putPerformance(p: Performance): Write {
+      return db
+        .insert(performances)
+        .values({ accountId, ...p })
+        .onConflictDoUpdate({
+          target: [performances.accountId, performances.id],
+          set: { metric: p.metric, value: p.value, date: p.date },
+        })
+    },
+
+    deletePerformancesWithPrefix(prefix: string): Write {
+      return db.delete(performances).where(and(mine(performances), like(performances.id, `${prefix}%`)))
+    },
+
+    putBossWin(week: Week, metric: string | undefined, date: string): Write {
+      return db
+        .insert(bossWins)
+        .values({ accountId, week, metric: metric ?? null, date })
+        .onConflictDoUpdate({
+          target: [bossWins.accountId, bossWins.week],
+          set: { metric: metric ?? null, date },
+        })
+    },
+
+    deleteBossWin(week: Week): Write {
+      return db.delete(bossWins).where(and(mine(bossWins), eq(bossWins.week, week)))
+    },
+
+    putBody(type: BodyEntry['type'], date: string, value: number): Write {
+      return db
+        .insert(bodyEntries)
+        .values({ accountId, type, date, value })
+        .onConflictDoUpdate({
+          target: [bodyEntries.accountId, bodyEntries.type, bodyEntries.date],
+          set: { value },
+        })
+    },
+
+    deleteBody(type: BodyEntry['type'], date: string): Write {
+      return db
+        .delete(bodyEntries)
+        .where(and(mine(bodyEntries), eq(bodyEntries.type, type), eq(bodyEntries.date, date)))
+    },
+
+    putCheckIn(c: CheckIn): Write {
+      return db.insert(checkIns).values({ accountId, ...c })
+    },
+
+    deleteCheckIn(week: Week): Write {
+      return db.delete(checkIns).where(and(mine(checkIns), eq(checkIns.week, week)))
+    },
+
+    putSettings(s: Settings): Write {
+      return db
+        .update(settings)
+        .set({ targetWeight: s.targetWeight, timeZone: s.timeZone })
+        .where(eq(settings.accountId, accountId))
+    },
+
+    /** Removes every game record of the account, keeping the account and its settings row. */
+    clearAll(): Write[] {
+      return [
+        db.delete(sessionLogs).where(mine(sessionLogs)),
+        db.delete(bonusWalks).where(mine(bonusWalks)),
+        db.delete(performances).where(mine(performances)),
+        db.delete(bossWins).where(mine(bossWins)),
+        db.delete(bodyEntries).where(mine(bodyEntries)),
+        db.delete(checkIns).where(mine(checkIns)),
+      ]
+    },
+  }
+}
+
+export type GameRepository = ReturnType<typeof gameRepository>

@@ -1,0 +1,155 @@
+/**
+ * Request validation. Each schema is checked against the shared API type it parses into,
+ * so the frontend's types and the server's validation cannot drift apart without a compile error.
+ */
+import { z } from 'zod'
+import {
+  isDateStr,
+  isValidTimeZone,
+  type Backup,
+  type BaselineRequest,
+  type BossAttempt,
+  type CheckInRequest,
+  type LogSessionRequest,
+  type Settings,
+  type Week,
+} from '@project80/shared'
+
+export const dateStr = z.string().refine(isDateStr, 'Use a real date written as YYYY-MM-DD')
+export const week = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(6)
+  .transform((n) => n as Week)
+
+const kg = z.number().min(0).max(400)
+const reps = z.number().int().min(0).max(3600)
+const minutes = z.number().min(0).max(600)
+const km = z.number().min(0).max(100)
+const weight = z.number().min(30).max(300)
+const waist = z.number().min(40).max(250)
+const plank = z.number().int().min(0).max(3600)
+const pushUps = z.number().int().min(0).max(500)
+
+export const loginSchema = z.object({
+  username: z.string().trim().min(1).max(64),
+  password: z.string().min(1).max(256),
+})
+
+export const logSessionSchema = z.strictObject({
+  status: z.literal('done'),
+  date: dateStr,
+  sets: z
+    .array(z.strictObject({ exercise: z.string().min(1).max(64), kg, reps }))
+    .max(60)
+    .optional(),
+  minutes: minutes.optional(),
+  km: km.optional(),
+  note: z.string().max(500).optional(),
+  details: z
+    .strictObject({
+      intervalsSkipped: z.number().int().min(0).max(100).optional(),
+      longestJogMinutes: minutes.optional(),
+      continuousKm: km.optional(),
+      rounds: z.number().int().min(0).max(10).optional(),
+      activity: z.string().trim().min(1).max(80).optional(),
+    })
+    .optional(),
+}) satisfies z.ZodType<LogSessionRequest>
+
+export const baselineSchema = z.strictObject({
+  date: dateStr,
+  weight,
+  waist,
+  plank,
+  pushUps,
+}) satisfies z.ZodType<BaselineRequest>
+
+export const bodyParams = z.object({ type: z.enum(['weight', 'waist']), date: dateStr })
+export const bodyValue = z.strictObject({ value: z.number() })
+export const BODY_RANGE = { weight, waist } as const
+
+export const walkSchema = z.strictObject({ minutes: z.number().min(1).max(600) })
+
+export const bossAttemptSchema = z.strictObject({
+  date: dateStr,
+  attempt: z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('walk'), minutes }),
+    z.strictObject({ type: z.literal('intervals') }),
+    z.strictObject({ type: z.literal('plank'), seconds: plank }),
+    z.strictObject({ type: z.literal('goblet'), kg, reps: z.number().int().min(1).max(100) }),
+    z.strictObject({ type: z.literal('jog'), minutes }),
+    z.strictObject({ type: z.literal('final'), weight, waist, plank, pushUps }),
+  ]) satisfies z.ZodType<BossAttempt>,
+})
+
+export const checkInSchema = z.strictObject({
+  feel: z.enum(['easy', 'right', 'hard']),
+  reasons: z.record(z.string().max(32), z.enum(['bored', 'time', 'sore', 'ill', 'circumstances'])),
+}) satisfies z.ZodType<CheckInRequest>
+
+export const settingsSchema = z.strictObject({
+  targetWeight: weight.nullable(),
+  timeZone: z.string().min(1).max(64).refine(isValidTimeZone, 'Unknown time zone'),
+}) satisfies z.ZodType<Settings>
+
+const source = z.enum(['manual', 'health'])
+
+export const backupSchema = z.strictObject({
+  app: z.literal('project80'),
+  version: z.literal(1),
+  exportedAt: z.string(),
+  data: z.strictObject({
+    settings: settingsSchema,
+    logs: z
+      .array(
+        z.strictObject({
+          id: z.string().max(32),
+          status: z.enum(['done', 'missed']),
+          date: dateStr,
+          reason: z.enum(['bored', 'time', 'sore', 'ill', 'circumstances']).optional(),
+          sets: logSessionSchema.shape.sets,
+          minutes: minutes.optional(),
+          km: km.optional(),
+          note: z.string().max(500).optional(),
+          details: logSessionSchema.shape.details,
+          source,
+          verified: z.boolean(),
+        }),
+      )
+      .max(100),
+    walks: z.array(z.strictObject({ id: z.string().max(32), date: dateStr, minutes, source })).max(100),
+    performances: z
+      .array(
+        z.strictObject({
+          id: z.string().max(100),
+          metric: z.string().max(64),
+          value: z.number(),
+          date: dateStr,
+        }),
+      )
+      .max(1000),
+    bossWins: z.array(z.strictObject({ week, metric: z.string().max(64).optional(), date: dateStr })).max(6),
+    body: z
+      .array(
+        z.strictObject({
+          id: z.string().max(32),
+          date: dateStr,
+          type: z.enum(['weight', 'waist']),
+          value: z.number(),
+        }),
+      )
+      .max(500),
+    checkIns: z
+      .array(
+        z.strictObject({
+          week,
+          feel: z.enum(['easy', 'right', 'hard']),
+          result: z.enum(['advance', 'repeat', 'pause']),
+          submittedOn: dateStr,
+        }),
+      )
+      .max(6),
+  }),
+}) satisfies z.ZodType<Backup>

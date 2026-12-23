@@ -1,0 +1,136 @@
+import { sql } from 'drizzle-orm'
+import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import type { MissReason, SetEntry } from '@project80/shared'
+import type { SessionDetails } from '@project80/shared'
+
+/**
+ * Every game table is keyed by account, so the owner's data and the demo's never mix.
+ * XP, rank, badges and records are not stored: they are calculated from these rows on every read.
+ */
+
+export const accounts = sqliteTable('accounts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  username: text('username').notNull().unique(),
+  /** Null for the demo account, which cannot sign in with a password. */
+  passwordHash: text('password_hash'),
+  role: text('role', { enum: ['owner', 'demo'] }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+})
+
+export const authSessions = sqliteTable('auth_sessions', {
+  /** SHA-256 of the cookie token. The token itself is never stored. */
+  id: text('id').primaryKey(),
+  accountId: integer('account_id')
+    .notNull()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+export const loginAttempts = sqliteTable('login_attempts', {
+  /** "ip:<address>", "user:<name>" or "demo:<address>". */
+  key: text('key').primaryKey(),
+  count: integer('count').notNull(),
+  windowStartedAt: integer('window_started_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+export const settings = sqliteTable('settings', {
+  accountId: integer('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  targetWeight: real('target_weight'),
+  timeZone: text('time_zone').notNull().default('UTC'),
+  /** The demo always shows the same day of the campaign. Null for real accounts. */
+  fixedToday: text('fixed_today'),
+})
+
+export const sessionLogs = sqliteTable(
+  'session_logs',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id').notNull(),
+    status: text('status', { enum: ['done', 'missed'] }).notNull(),
+    date: text('date').notNull(),
+    reason: text('reason').$type<MissReason>(),
+    sets: text('sets', { mode: 'json' }).$type<SetEntry[]>(),
+    minutes: real('minutes'),
+    km: real('km'),
+    note: text('note'),
+    details: text('details', { mode: 'json' }).$type<SessionDetails>(),
+    source: text('source', { enum: ['manual', 'health'] }).notNull(),
+    verified: integer('verified', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.sessionId] })],
+)
+
+export const bonusWalks = sqliteTable(
+  'bonus_walks',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    minutes: real('minutes').notNull(),
+    source: text('source', { enum: ['manual', 'health'] }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.date] })],
+)
+
+/** Measured results that are not part of a session log: the baseline and boss attempts. */
+export const performances = sqliteTable(
+  'performances',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    metric: text('metric').notNull(),
+    value: real('value').notNull(),
+    date: text('date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.id] })],
+)
+
+export const bossWins = sqliteTable(
+  'boss_wins',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    week: integer('week').notNull(),
+    metric: text('metric'),
+    date: text('date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.week] })],
+)
+
+export const bodyEntries = sqliteTable(
+  'body_entries',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['weight', 'waist'] }).notNull(),
+    date: text('date').notNull(),
+    value: real('value').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.type, t.date] })],
+)
+
+export const checkIns = sqliteTable(
+  'check_ins',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    week: integer('week').notNull(),
+    feel: text('feel', { enum: ['easy', 'right', 'hard'] }).notNull(),
+    result: text('result', { enum: ['advance', 'repeat', 'pause'] }).notNull(),
+    submittedOn: text('submitted_on').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.week] })],
+)

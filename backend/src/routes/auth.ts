@@ -1,0 +1,42 @@
+import { Router, type CookieOptions, type Request, type Response } from 'express'
+import type { Me } from '@project80/shared'
+import { sessionCookieName } from '../http/cookies.js'
+import { authed, requireAuth } from '../http/middleware.js'
+import { loginSchema } from '../http/schemas.js'
+import type { AuthService, IssuedSession } from '../services/auth.js'
+
+export function authRoutes(auth: AuthService, cookieSecure: boolean): Router {
+  const router = Router()
+  const name = sessionCookieName(cookieSecure)
+  const cookie = (expires?: Date): CookieOptions => ({
+    httpOnly: true,
+    secure: cookieSecure,
+    sameSite: 'strict',
+    path: '/',
+    ...(expires ? { expires } : {}),
+  })
+  const ip = (req: Request) => req.ip ?? 'unknown'
+  const send = (res: Response, issued: IssuedSession) => {
+    res.cookie(name, issued.token, cookie(issued.expiresAt)).json(issued.me satisfies Me)
+  }
+
+  router.post('/login', async (req, res) => {
+    const { username, password } = loginSchema.parse(req.body)
+    send(res, await auth.login(username, password, ip(req)))
+  })
+
+  router.post('/demo', async (req, res) => {
+    send(res, await auth.startDemo(ip(req)))
+  })
+
+  router.post('/logout', requireAuth(auth, cookieSecure), async (_req, res) => {
+    await auth.logout(authed(res).sessionId)
+    res.clearCookie(name, cookie()).status(204).end()
+  })
+
+  router.get('/me', requireAuth(auth, cookieSecure), (_req, res) => {
+    res.json(auth.me(authed(res).account))
+  })
+
+  return router
+}
