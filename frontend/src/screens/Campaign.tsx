@@ -1,3 +1,5 @@
+import { Handoff } from '../components/motion/Handoff'
+import { CampaignSkeleton } from '../components/skeletons'
 import {
   CHECK_IN_RESULT_TEXT,
   MISS_REASONS,
@@ -8,7 +10,7 @@ import {
 } from '@project80/shared'
 import { useGameState } from '../api/queries'
 import { LockedRow, TapCard } from '../components/TapCard'
-import { ErrorState, H1, Loading, Page } from '../components/ui'
+import { H1, Page } from '../components/ui'
 import { sessionPath } from '../lib/format'
 import { useOpenSections } from '../lib/useOpenSections'
 
@@ -16,13 +18,15 @@ export function Campaign() {
   const state = useGameState()
   return (
     <Page tone="warm" nav>
-      {state.isPending ? (
-        <Loading />
-      ) : state.isError ? (
-        <ErrorState error={state.error} onRetry={() => void state.refetch()} />
-      ) : (
-        <Map s={state.data} />
-      )}
+      <Handoff
+        data={state.data}
+        error={state.error}
+        onRetry={() => void state.refetch()}
+        skeleton={<CampaignSkeleton />}
+        label="the campaign"
+      >
+        {(s) => <Map s={s} />}
+      </Handoff>
     </Page>
   )
 }

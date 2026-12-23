@@ -3,8 +3,10 @@ import { sessionById, type XpChange } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useGameState, useUndoLog } from '../api/queries'
 import { Shield } from '../art/Shield'
+import { Bone } from '../components/motion/Handoff'
+import { HoldToConfirm } from '../components/motion/HoldToConfirm'
 import { useReadOnly } from '../auth/RequireAuth'
-import { Button, H1, Loading, Page, Status } from '../components/ui'
+import { Button, H1, Page, Status } from '../components/ui'
 import { eventLabel } from '../lib/format'
 import { useBack } from '../lib/useBack'
 
@@ -42,14 +44,13 @@ export function Done() {
             ? `You're ${/^[AEIOU]/.test(xp?.rankAfter ?? '') ? 'an' : 'a'} ${xp?.rankAfter ?? ''} now`
             : 'Mission logged'}
         </H1>
-        {state.isPending ? (
-          <Loading />
+        {/* One line, so a same-height placeholder is enough: nothing moves when it fills in. */}
+        {state.data ? (
+          <p className="text-[17px] text-muted">
+            {state.data.doneSessions} of {state.data.totalSessions} sessions behind you.
+          </p>
         ) : (
-          state.data && (
-            <p className="text-[17px] text-muted">
-              {state.data.doneSessions} of {state.data.totalSessions} sessions behind you.
-            </p>
-          )
+          <Bone className="h-[25px] w-2/3 rounded" />
         )}
         {xp ? (
           <div className="rounded-[20px] border border-line p-4">
@@ -79,14 +80,13 @@ export function Done() {
         <Button className="mt-2" onClick={goBack}>
           Continue
         </Button>
-        <Button
-          variant="danger"
+        <HoldToConfirm
+          label="Hold to undo this session"
+          confirmPrompt="Undo this session? Its XP and anything you logged with it are removed."
           disabled={readOnly || !session}
           busy={undo.isPending}
-          onClick={() => undo.mutate(id)}
-        >
-          Undo this session
-        </Button>
+          onConfirm={() => undo.mutate(id)}
+        />
         {undo.error && <Status kind="error">{errorMessage(undo.error)}</Status>}
       </div>
     </Page>

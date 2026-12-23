@@ -1,22 +1,28 @@
+import { Handoff } from '../components/motion/Handoff'
+import { SettingsSkeleton } from '../components/skeletons'
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
 import type { RestoreResult, Settings as SettingsValues } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { fetchBackup, useLogout, useMe, useRestore, useSaveSettings, useSettings } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
-import { Button, ButtonLink, Card, ErrorState, Field, H1, H2, Loading, Page, Status } from '../components/ui'
+import { HoldToConfirm } from '../components/motion/HoldToConfirm'
+import { Button, ButtonLink, Card, Field, H1, H2, Page, Status } from '../components/ui'
+import { formatLong } from '../lib/format'
 
 export function Settings() {
   const q = useSettings()
   return (
     <Page nav>
-      {q.isPending ? (
-        <Loading />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      ) : (
-        <View settings={q.data} />
-      )}
+      <Handoff
+        data={q.data}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        skeleton={<SettingsSkeleton />}
+        label="settings"
+      >
+        {(s) => <View settings={s} />}
+      </Handoff>
     </Page>
   )
 }
@@ -109,6 +115,8 @@ function BackupCard() {
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [restored, setRestored] = useState<RestoreResult | null>(null)
+  // A chosen backup waiting for a held confirmation. The server validates its contents on restore.
+  const [pending, setPending] = useState<{ name: string; when: string | null; data: unknown } | null>(null)
 
   const download = async () => {
     setError(null)
@@ -143,8 +151,25 @@ function BackupCard() {
       setError('That file is not a Project 80 backup.')
       return
     }
-    if (!window.confirm('Restoring replaces everything in your account with this backup. Continue?')) return
-    restore.mutate(parsed, { onSuccess: setRestored, onError: (err) => setError(errorMessage(err)) })
+    const exportedAt =
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'exportedAt' in parsed &&
+      typeof parsed.exportedAt === 'string'
+        ? parsed.exportedAt.slice(0, 10)
+        : null
+    setPending({ name: file.name, when: exportedAt, data: parsed })
+  }
+
+  const confirmRestore = () => {
+    if (!pending) return
+    restore.mutate(pending.data, {
+      onSuccess: (r) => {
+        setRestored(r)
+        setPending(null)
+      },
+      onError: (err) => setError(errorMessage(err)),
+    })
   }
 
   return (
@@ -157,12 +182,7 @@ function BackupCard() {
         <Button variant="ink" busy={downloading} onClick={() => void download()}>
           Download backup
         </Button>
-        <Button
-          variant="ghost"
-          disabled={readOnly}
-          busy={restore.isPending}
-          onClick={() => fileInput.current?.click()}
-        >
+        <Button variant="ghost" disabled={readOnly} onClick={() => fileInput.current?.click()}>
           Restore from a file
         </Button>
         <input
@@ -175,6 +195,24 @@ function BackupCard() {
           onChange={(e) => void onFile(e)}
         />
       </div>
+      {pending && (
+        <div className="mt-3 flex flex-col gap-2 rounded-2xl border-2 border-ember/30 p-3">
+          <p className="text-[15px]">
+            Restore <b>{pending.name}</b>
+            {pending.when ? `, made on ${formatLong(pending.when)}` : ''}? It replaces everything in your
+            account.
+          </p>
+          <HoldToConfirm
+            label="Hold to restore"
+            confirmPrompt="Restoring replaces everything in your account with this backup. Continue?"
+            busy={restore.isPending}
+            onConfirm={confirmRestore}
+          />
+          <Button variant="ghost" disabled={restore.isPending} onClick={() => setPending(null)}>
+            Cancel
+          </Button>
+        </div>
+      )}
       {error && <Status kind="error">{error}</Status>}
       {restored && (
         <Status kind="ok">

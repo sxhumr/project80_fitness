@@ -5,7 +5,10 @@ import { errorMessage } from '../api/client'
 import { useSession, useUndoLog } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
 import { formatLong } from '../lib/format'
-import { Button, Card, ErrorState, Field, H1, Loading, Page, Status, TopBar } from './ui'
+import { Handoff } from './motion/Handoff'
+import { HoldToConfirm } from './motion/HoldToConfirm'
+import { SessionSkeleton } from './skeletons'
+import { Card, Field, H1, Page, Status, TopBar } from './ui'
 
 /** Loads a session and frames its screen: title, what changed this week, and undo once it is logged. */
 export function SessionShell({
@@ -20,26 +23,45 @@ export function SessionShell({
   const undo = useUndoLog()
   const readOnly = useReadOnly()
 
-  if (detail.isPending)
-    return (
-      <Page>
-        <TopBar back={back} />
-        <Loading />
-      </Page>
-    )
-  if (detail.isError)
-    return (
-      <Page>
-        <TopBar back={back} />
-        <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-      </Page>
-    )
-
   const d = detail.data
-  const { session } = d
   return (
     <Page>
-      <TopBar back={back} backLabel="Close" label={`Week ${session.week}, level ${d.level}`} />
+      <TopBar
+        back={back}
+        backLabel="Close"
+        label={d ? `Week ${d.session.week}, level ${d.level}` : undefined}
+      />
+      <Handoff
+        data={d}
+        error={detail.error}
+        onRetry={() => void detail.refetch()}
+        skeleton={<SessionSkeleton />}
+        label="the session"
+      >
+        {(loaded) => (
+          <SessionBody d={loaded} readOnly={readOnly} undo={undo}>
+            {children}
+          </SessionBody>
+        )}
+      </Handoff>
+    </Page>
+  )
+}
+
+function SessionBody({
+  d,
+  readOnly,
+  undo,
+  children,
+}: {
+  d: SessionDetail
+  readOnly: boolean
+  undo: ReturnType<typeof useUndoLog>
+  children: (d: SessionDetail) => ReactNode
+}) {
+  const { session } = d
+  return (
+    <>
       <div className="flex flex-1 flex-col gap-4 px-5 pt-2 pb-8">
         <div>
           <H1>{session.title}</H1>
@@ -58,15 +80,15 @@ export function SessionShell({
               <b>Logged</b> on {formatLong(session.log.date)}. Saving again replaces it, so it never pays
               twice.
             </p>
-            <Button
-              variant="danger"
-              className="mt-3"
-              disabled={readOnly}
-              busy={undo.isPending}
-              onClick={() => undo.mutate(session.id)}
-            >
-              Undo this session
-            </Button>
+            <div className="mt-3">
+              <HoldToConfirm
+                label="Hold to undo this session"
+                confirmPrompt="Undo this session? Its XP and anything you logged with it are removed."
+                disabled={readOnly}
+                busy={undo.isPending}
+                onConfirm={() => undo.mutate(session.id)}
+              />
+            </div>
             {undo.error && <Status kind="error">{errorMessage(undo.error)}</Status>}
           </Card>
         )}
@@ -79,7 +101,7 @@ export function SessionShell({
           session.state !== 'missed' && children(d)
         )}
       </div>
-    </Page>
+    </>
   )
 }
 

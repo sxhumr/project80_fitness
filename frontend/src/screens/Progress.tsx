@@ -1,10 +1,14 @@
+import { Handoff } from '../components/motion/Handoff'
+import { ProgressSkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
 import type { GameState, ProgressData } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useDeleteBody, useGameState, useProgress, useSaveBody } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
 import { WeightChart } from '../components/WeightChart'
-import { Button, Card, Empty, ErrorState, Field, H1, H2, Loading, Page, Status } from '../components/ui'
+import { HoldToConfirm } from '../components/motion/HoldToConfirm'
+import { PillTabs } from '../components/motion/PillTabs'
+import { Button, Card, Empty, Field, H1, H2, Page, Status } from '../components/ui'
 import { formatLong, kg } from '../lib/format'
 
 export function Progress() {
@@ -12,13 +16,15 @@ export function Progress() {
   const state = useGameState()
   return (
     <Page nav>
-      {progress.isPending || state.isPending ? (
-        <Loading />
-      ) : progress.isError || state.isError ? (
-        <ErrorState error={progress.error ?? state.error} onRetry={() => void progress.refetch()} />
-      ) : (
-        <View p={progress.data} s={state.data} />
-      )}
+      <Handoff
+        data={progress.data && state.data ? { p: progress.data, s: state.data } : undefined}
+        error={progress.error ?? state.error}
+        onRetry={() => void Promise.all([progress.refetch(), state.refetch()])}
+        skeleton={<ProgressSkeleton />}
+        label="progress"
+      >
+        {(d) => <View p={d.p} s={d.s} />}
+      </Handoff>
     </Page>
   )
 }
@@ -144,6 +150,11 @@ function View({ p, s }: { p: ProgressData; s: GameState }) {
   )
 }
 
+const MEASUREMENTS = [
+  { value: 'weight', label: 'Weight' },
+  { value: 'waist', label: 'Waist' },
+] as const
+
 function BodyForm({ today }: { today: string }) {
   const readOnly = useReadOnly()
   const save = useSaveBody()
@@ -160,19 +171,7 @@ function BodyForm({ today }: { today: string }) {
     <Card>
       <form onSubmit={submit} className="flex flex-col gap-3">
         <H2>Log a measurement</H2>
-        <div className="flex gap-2" role="group" aria-label="Measurement">
-          {(['weight', 'waist'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={type === t}
-              onClick={() => setType(t)}
-              className={`min-h-12 flex-1 rounded-xl border-2 text-[16px] font-semibold ${type === t ? 'border-jacaranda bg-jacaranda text-white' : 'border-line'}`}
-            >
-              {t === 'weight' ? 'Weight' : 'Waist'}
-            </button>
-          ))}
-        </div>
+        <PillTabs label="Measurement" options={MEASUREMENTS} value={type} onChange={setType} />
         {/* Stacked: side by side, iPhone Safari's wide native date control pushed out of the card. */}
         <div className="flex flex-col gap-3">
           <Field
@@ -228,15 +227,17 @@ function RecentEntries({ p }: { p: ProgressData }) {
             {e.date === p.baseline?.date ? (
               <span className="text-[14px] text-muted">Baseline</span>
             ) : (
-              <button
-                type="button"
-                disabled={readOnly || remove.isPending}
-                onClick={() => remove.mutate({ type: e.type, date: e.date })}
-                className="min-h-12 px-2 font-semibold text-ember disabled:opacity-50"
-                aria-label={`Delete ${e.type} on ${formatLong(e.date)}`}
-              >
-                Delete
-              </button>
+              <HoldToConfirm
+                compact
+                label="Hold to delete"
+                accessibleLabel={`Delete ${e.type} on ${formatLong(e.date)}`}
+                confirmPrompt={`Delete the ${e.type} entry for ${formatLong(e.date)}?`}
+                disabled={readOnly}
+                busy={
+                  remove.isPending && remove.variables.date === e.date && remove.variables.type === e.type
+                }
+                onConfirm={() => remove.mutate({ type: e.type, date: e.date })}
+              />
             )}
           </li>
         ))}

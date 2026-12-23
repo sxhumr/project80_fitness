@@ -1,10 +1,12 @@
+import { Handoff } from '../components/motion/Handoff'
+import { BaselineSkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { START, type Baseline as BaselineValues } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useGameState, useProgress, useSaveBaseline } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
-import { Button, ErrorState, Field, H1, Loading, Page, Status, TopBar } from '../components/ui'
+import { Button, Field, H1, Page, Status, TopBar } from '../components/ui'
 
 export function Baseline() {
   const progress = useProgress()
@@ -12,13 +14,19 @@ export function Baseline() {
   return (
     <Page>
       <TopBar />
-      {progress.isPending || state.isPending ? (
-        <Loading />
-      ) : progress.isError || state.isError ? (
-        <ErrorState error={progress.error ?? state.error} onRetry={() => void progress.refetch()} />
-      ) : (
-        <BaselineForm existing={progress.data.baseline} today={state.data.today} />
-      )}
+      <Handoff
+        data={
+          progress.data && state.data
+            ? { baseline: progress.data.baseline, today: state.data.today }
+            : undefined
+        }
+        error={progress.error ?? state.error}
+        onRetry={() => void Promise.all([progress.refetch(), state.refetch()])}
+        skeleton={<BaselineSkeleton />}
+        label="your baseline"
+      >
+        {(d) => <BaselineForm existing={d.baseline} today={d.today} />}
+      </Handoff>
     </Page>
   )
 }
