@@ -15,6 +15,13 @@
       "when": 1798022870892,
       "tag": "0001_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798029849196,
+      "tag": "0002_health_import",
+      "breakpoints": true
     }
   ]
 }

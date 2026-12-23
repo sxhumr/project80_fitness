@@ -11,7 +11,10 @@ import {
   METRIC,
   PLANK_EXERCISE,
   START,
+  buildImportPlan,
   checkInResult,
+  isSameTarget,
+  levelForWeek,
   judgeBoss,
   localNow,
   potTotal,
@@ -27,6 +30,12 @@ import {
   type CheckInRequest,
   type CheckInResponse,
   type DateStr,
+  type HealthEntry,
+  type ImportApplyRequest,
+  type ImportContext,
+  type ImportPreview,
+  type ImportRequest,
+  type ImportResult,
   type LogSessionRequest,
   type LoggedSession,
   type RestoreResult,
@@ -73,6 +82,17 @@ export function gameService(repo: GameRepository, clock: () => Date) {
   function assertCampaignDate(date: DateStr, now: Now) {
     if (date < START || date > END) throw badRequest(`Pick a date in the campaign, ${START} to ${END}`)
     if (date > now.date) throw badRequest('That date is in the future')
+  }
+
+  function importContext(r: GameRecords): ImportContext {
+    return {
+      today: nowFor(r).date,
+      logs: r.logs,
+      walks: r.walks,
+      body: r.body,
+      healthDays: r.healthDays,
+      levelForWeek: (week) => levelForWeek(week, r.checkIns),
+    }
   }
 
   function findSession(id: string) {
@@ -275,6 +295,93 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       return commit(r, [...(ids.length ? [repo.deleteMissedLogs(ids)] : []), repo.deleteCheckIn(week)])
     },
 
+    /** What an import would do, item by item. Nothing is written. */
+    async importPreview(req: ImportRequest): Promise<ImportPreview> {
+      const r = await repo.load()
+      return { provider: req.provider, items: buildImportPlan(req.entries, importContext(r)) }
+    },
+
+    /**
+     * Applies the ticked items. The plan is built again here from the entries and the current data, so the
+     * browser cannot skip a rule: conflicts need overwrite, choices must be one of the offered options, and
+     * each session or day is filled once.
+     */
+    async importApply(req: ImportApplyRequest): Promise<ImportResult> {
+      const r = await repo.load()
+      const plan = buildImportPlan(req.entries, importContext(r))
+      const entries = new Map<string, HealthEntry>(req.entries.map((e) => [e.id, e]))
+      const writes: Parameters<GameRepository['apply']>[0] = []
+      const refused: ImportResult['refused'] = []
+      const filled = new Set<string>()
+
+      for (const decision of req.decisions) {
+        const item = plan.find((i) => i.id === decision.id)
+        const entry = entries.get(decision.id)
+        if (!item || !entry) {
+          refused.push({ id: decision.id, reason: 'Not part of this import' })
+          continue
+        }
+        if (item.status === 'skipped' || item.status === 'already') {
+          refused.push({ id: item.id, reason: item.note })
+          continue
+        }
+        if (item.status === 'conflict' && !decision.overwrite) {
+          refused.push({
+            id: item.id,
+            reason: 'It would replace an entry made by hand. Confirm to replace it.',
+          })
+          continue
+        }
+        const target = decision.target ?? item.target
+        if (!target || !item.options.some((o) => isSameTarget(o, target))) {
+          refused.push({ id: item.id, reason: 'That choice is not one of the options for this item' })
+          continue
+        }
+        const key = JSON.stringify(target)
+        if (filled.has(key)) {
+          refused.push({ id: item.id, reason: 'Another item in this import already fills that' })
+          continue
+        }
+        filled.add(key)
+
+        if (target.type === 'session' && entry.kind === 'workout') {
+          const session = sessionById(target.sessionId)
+          writes.push(
+            repo.putLog({
+              id: target.sessionId,
+              status: 'done',
+              date: entry.date,
+              minutes: Math.round(entry.minutes),
+              km: entry.km ?? undefined,
+              source: 'health',
+              verified: false,
+              details: {
+                healthId: entry.id,
+                ...(session?.kind === 'adventure'
+                  ? { activity: entry.activity === 'cycling' ? 'Ride' : 'Hike' }
+                  : {}),
+              },
+            }),
+          )
+        } else if (target.type === 'walk' && entry.kind === 'workout') {
+          writes.push(repo.putWalk(target.date, Math.round(entry.minutes), 'health'))
+        } else if (target.type === 'weight' && entry.kind === 'weight') {
+          writes.push(repo.putBody('weight', target.date, entry.kg, 'health'))
+        } else if (target.type === 'waist' && entry.kind === 'waist') {
+          writes.push(repo.putBody('waist', target.date, entry.cm, 'health'))
+        } else if (target.type === 'steps' && entry.kind === 'steps') {
+          writes.push(repo.putHealthDay(target.date, 'steps', entry.steps))
+        } else if (target.type === 'sleep' && entry.kind === 'sleep') {
+          writes.push(repo.putHealthDay(target.date, 'sleepMinutes', Math.round(entry.minutes)))
+        } else {
+          refused.push({ id: item.id, reason: 'That entry cannot fill that' })
+          filled.delete(key)
+        }
+      }
+      const xp = await commit(r, writes)
+      return { applied: writes.length, refused, xp }
+    },
+
     async progress() {
       return progress(await repo.load())
     },
@@ -307,6 +414,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
           bossWins: r.bossWins,
           body: r.body,
           checkIns: r.checkIns,
+          healthDays: r.healthDays,
         },
       }
     },
@@ -323,8 +431,12 @@ export function gameService(repo: GameRepository, clock: () => Date) {
         ...d.walks.map((w) => repo.putWalk(w.date, w.minutes)),
         ...d.performances.map((p) => repo.putPerformance(p)),
         ...d.bossWins.map((b) => repo.putBossWin(b.week, b.metric, b.date)),
-        ...d.body.map((b) => repo.putBody(b.type, b.date, b.value)),
+        ...d.body.map((b) => repo.putBody(b.type, b.date, b.value, b.source ?? 'manual')),
         ...d.checkIns.map((c) => repo.putCheckIn(c)),
+        ...(d.healthDays ?? []).flatMap((h) => [
+          ...(h.steps === null ? [] : [repo.putHealthDay(h.date, 'steps', h.steps)]),
+          ...(h.sleepMinutes === null ? [] : [repo.putHealthDay(h.date, 'sleepMinutes', h.sleepMinutes)]),
+        ]),
       ])
       return {
         restored: {
@@ -335,6 +447,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
           bossWins: d.bossWins.length,
           body: d.body.length,
           checkIns: d.checkIns.length,
+          healthDays: d.healthDays?.length ?? 0,
         },
       }
     },

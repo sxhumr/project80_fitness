@@ -44,6 +44,8 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-call': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
+      // Tests read results defensively (item?.status) so a missing item fails the assertion, not the test runner.
+      '@typescript-eslint/no-unnecessary-condition': 'off',
     },
   },
 )

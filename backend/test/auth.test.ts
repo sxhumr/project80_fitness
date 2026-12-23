@@ -27,6 +27,8 @@ const DATA_ENDPOINTS: [string, string][] = [
   ['put', '/api/settings'],
   ['get', '/api/backup'],
   ['post', '/api/restore'],
+  ['post', '/api/import/preview'],
+  ['post', '/api/import/apply'],
   ['get', '/api/auth/me'],
   ['post', '/api/auth/consent'],
   ['post', '/api/auth/logout'],

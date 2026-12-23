@@ -20,6 +20,8 @@ import type {
   XpEvent,
 } from './types.js'
 import type { Level, PlanItem, RunSegment } from './weeks.js'
+import type { ImportItem, ImportTarget } from './health/plan.js'
+import type { HealthEntry, HealthProvider } from './health/types.js'
 import type { ConsentDecision } from './policy.js'
 import type { WeeklyAverage } from './weight.js'
 
@@ -217,7 +219,15 @@ export interface RecordRow {
   improved: boolean
 }
 
+export interface HealthDay {
+  date: DateStr
+  steps: number | null
+  sleepMinutes: number | null
+}
+
 export interface ProgressData {
+  /** Daily steps and sleep from health imports, oldest first. Display only. */
+  healthDays: HealthDay[]
   targetWeight: number | null
   baseline: (Baseline & { date: DateStr }) | null
   weights: BodyEntry[]
@@ -254,9 +264,40 @@ export interface Backup {
     bossWins: { week: Week; metric?: string; date: DateStr }[]
     body: BodyEntry[]
     checkIns: CheckIn[]
+    /** Absent in backups made before health import existed. */
+    healthDays?: HealthDay[]
   }
 }
 
 export interface RestoreResult {
   restored: Record<keyof Backup['data'], number>
+}
+
+export interface ImportRequest {
+  provider: HealthProvider
+  entries: HealthEntry[]
+}
+
+export interface ImportPreview {
+  provider: HealthProvider
+  items: ImportItem[]
+}
+
+export interface ImportDecision {
+  id: string
+  /** For a 'choose' item: which option. Defaults to the suggested one. */
+  target?: ImportTarget
+  /** Needed to replace an entry made by hand. */
+  overwrite?: boolean
+}
+
+export interface ImportApplyRequest extends ImportRequest {
+  decisions: ImportDecision[]
+}
+
+export interface ImportResult {
+  applied: number
+  /** Ticked items the server would not apply, with why: for example a conflict without a yes. */
+  refused: { id: string; reason: string }[]
+  xp: XpChange
 }

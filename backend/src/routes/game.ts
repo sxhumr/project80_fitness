@@ -10,6 +10,8 @@ import {
   bossAttemptSchema,
   checkInSchema,
   dateStr,
+  importApplySchema,
+  importRequestSchema,
   logSessionSchema,
   settingsSchema,
   walkSchema,
@@ -96,6 +98,13 @@ export function gameRoutes(serviceFor: (res: Response) => GameService): Router {
   })
   router.put('/settings', async (req, res) => {
     res.json(await svc(res).saveSettings(settingsSchema.parse(req.body)))
+  })
+
+  router.post('/import/preview', async (req, res) => {
+    res.json(await svc(res).importPreview(importRequestSchema.parse(req.body)))
+  })
+  router.post('/import/apply', async (req, res) => {
+    res.json(await svc(res).importApply(importApplySchema.parse(req.body)))
   })
 
   router.get('/backup', async (_req, res) => {

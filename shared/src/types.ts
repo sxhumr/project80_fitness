@@ -55,6 +55,8 @@ export interface BodyEntry {
   date: DateStr
   type: 'weight' | 'waist'
   value: number
+  /** Where the entry came from. Absent means manual, as in backups made before health import existed. */
+  source?: 'manual' | 'health'
 }
 
 export interface CheckIn {

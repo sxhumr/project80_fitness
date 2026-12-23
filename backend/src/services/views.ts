@@ -345,6 +345,7 @@ export function progress(r: GameRecords): ProgressData {
   const weeklyWeights = weeklyAverages(r.body, 'weight')
   const events = eventsOf(r)
   return {
+    healthDays: r.healthDays,
     targetWeight: r.settings.targetWeight,
     baseline: readBaseline(r),
     weights: r.body.filter((b) => b.type === 'weight').sort((a, b) => a.date.localeCompare(b.date)),
