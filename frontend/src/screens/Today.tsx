@@ -1,3 +1,5 @@
+import { Handoff } from '../components/motion/Handoff'
+import { TodaySkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
@@ -6,20 +8,22 @@ import { useDeleteWalk, useGameState, useSaveWalk } from '../api/queries'
 import { Hills } from '../art/Hills'
 import { useReadOnly } from '../auth/RequireAuth'
 import { WeekStrip } from '../components/WeekStrip'
-import { Button, ButtonLink, Card, ErrorState, Loading, Page, Status, XpBar } from '../components/ui'
+import { Button, ButtonLink, Card, Page, Status, XpBar } from '../components/ui'
 import { formatLong, sessionPath } from '../lib/format'
 
 export function Today() {
   const state = useGameState()
   return (
     <Page nav>
-      {state.isPending ? (
-        <Loading />
-      ) : state.isError ? (
-        <ErrorState error={state.error} onRetry={() => void state.refetch()} />
-      ) : (
-        <TodayView s={state.data} />
-      )}
+      <Handoff
+        data={state.data}
+        error={state.error}
+        onRetry={() => void state.refetch()}
+        skeleton={<TodaySkeleton />}
+        label="today"
+      >
+        {(s) => <TodayView s={s} />}
+      </Handoff>
     </Page>
   )
 }

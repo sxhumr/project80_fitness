@@ -1,10 +1,12 @@
+import { Handoff } from '../components/motion/Handoff'
+import { BossSkeleton } from '../components/skeletons'
 import { useEffect, useState, type SubmitEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import type { BossAttempt, BossDetail, BossResult, Week } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useBoss, useFightBoss, useUndoBoss } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
-import { Button, ErrorState, Field, Loading, Page, Status, TopBar } from '../components/ui'
+import { Button, Field, Page, Status, TopBar } from '../components/ui'
 import { parseWeek } from '../lib/params'
 import { NotFound } from './NotFound'
 
@@ -19,13 +21,15 @@ function BossScreen({ week }: { week: Week }) {
   return (
     <Page tone="dark">
       <TopBar back="/" backLabel="Not now" label={`Week ${week} boss`} dark />
-      {q.isPending ? (
-        <Loading />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      ) : (
-        <Fight d={q.data} week={week} />
-      )}
+      <Handoff
+        data={q.data}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        skeleton={<BossSkeleton />}
+        label="the boss"
+      >
+        {(d) => <Fight d={d} week={week} />}
+      </Handoff>
     </Page>
   )
 }

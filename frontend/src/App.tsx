@@ -40,5 +40,15 @@ export const router = createBrowserRouter([
       { path: '/import', element: <Import /> },
     ],
   },
+  // A showcase of the shared motion components. Development builds only: the import below is dropped from
+  // production bundles, so the page never ships.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/dev/motion',
+          lazy: () => import('./dev/MotionDemo').then((m) => ({ Component: m.MotionDemo })),
+        },
+      ]
+    : []),
   { path: '*', element: <NotFound /> },
 ])

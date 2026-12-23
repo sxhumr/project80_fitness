@@ -1,3 +1,5 @@
+import { Handoff } from '../components/motion/Handoff'
+import { CheckInSkeleton } from '../components/skeletons'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import {
@@ -12,7 +14,9 @@ import {
 import { errorMessage } from '../api/client'
 import { useCheckIn, useSubmitCheckIn, useUndoCheckIn } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
-import { Button, ButtonLink, Card, ErrorState, H1, H2, Loading, Page, Status, TopBar } from '../components/ui'
+import { HoldToConfirm } from '../components/motion/HoldToConfirm'
+import { PillTabs } from '../components/motion/PillTabs'
+import { Button, ButtonLink, Card, H1, H2, Page, Status, TopBar } from '../components/ui'
 import { formatLong, kg } from '../lib/format'
 import { parseWeek } from '../lib/params'
 import { NotFound } from './NotFound'
@@ -28,18 +32,20 @@ function CheckInScreen({ week }: { week: Week }) {
   return (
     <Page>
       <TopBar back="/" backLabel="Close" />
-      {q.isPending ? (
-        <Loading />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      ) : (
-        <Body p={q.data} />
-      )}
+      <Handoff
+        data={q.data}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        skeleton={<CheckInSkeleton />}
+        label="the check-in"
+      >
+        {(p) => <Body p={p} />}
+      </Handoff>
     </Page>
   )
 }
 
-const FEELS: { value: Feel; label: string }[] = [
+const FEELS: readonly { value: Feel; label: string }[] = [
   { value: 'easy', label: 'Easy' },
   { value: 'right', label: 'About right' },
   { value: 'hard', label: 'Too hard' },
@@ -134,14 +140,13 @@ function Body({ p }: { p: CheckInPreview }) {
         </Card>
         <p className="text-[15px] text-muted">Back up your data now: Settings, then Download backup.</p>
         <ButtonLink to="/campaign">See the campaign</ButtonLink>
-        <Button
-          variant="danger"
+        <HoldToConfirm
+          label="Hold to undo this check-in"
+          confirmPrompt="Undo this check-in? The reasons you gave and the level decision are removed."
           disabled={readOnly}
           busy={undo.isPending}
-          onClick={() => undo.mutate(undefined, { onSuccess: () => setResult(null) })}
-        >
-          Undo this check-in
-        </Button>
+          onConfirm={() => undo.mutate(undefined, { onSuccess: () => setResult(null) })}
+        />
         {undo.error && <Status kind="error">{errorMessage(undo.error)}</Status>}
       </div>
     )
@@ -182,18 +187,10 @@ function Body({ p }: { p: CheckInPreview }) {
           <ReasonNote reason={reasons[s.id]} />
         </fieldset>
       ))}
-      <fieldset>
-        <legend>
-          <H2>How did the week feel?</H2>
-        </legend>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {FEELS.map((f) => (
-            <Choice key={f.value} value={f.value} selected={feel === f.value} onPick={setFeel}>
-              {f.label}
-            </Choice>
-          ))}
-        </div>
-      </fieldset>
+      <section className="flex flex-col gap-2">
+        <H2>How did the week feel?</H2>
+        <PillTabs label="How did the week feel?" options={FEELS} value={feel} onChange={setFeel} />
+      </section>
       {submit.error && <Status kind="error">{errorMessage(submit.error)}</Status>}
       <Button
         disabled={readOnly || !ready}

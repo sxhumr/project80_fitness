@@ -1,6 +1,8 @@
-import type { BadgeStatus } from '@project80/shared'
+import { Handoff } from '../components/motion/Handoff'
+import { ListSkeleton } from '../components/skeletons'
+import type { BadgesData, BadgeStatus } from '@project80/shared'
 import { useBadges } from '../api/queries'
-import { ErrorState, H1, Loading, Page, TopBar } from '../components/ui'
+import { H1, Page, TopBar } from '../components/ui'
 import { formatLong } from '../lib/format'
 
 export function Badges() {
@@ -8,23 +10,31 @@ export function Badges() {
   return (
     <Page>
       <TopBar />
-      {q.isPending ? (
-        <Loading />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      ) : (
-        <div className="flex flex-col gap-4 px-5 pt-2 pb-8">
-          <H1>
-            {q.data.badges.filter((b) => b.earned).length} of {q.data.badges.length} badges earned
-          </H1>
-          <ul className="flex flex-col gap-3">
-            {q.data.badges.map((b) => (
-              <Badge key={b.id} b={b} />
-            ))}
-          </ul>
-        </div>
-      )}
+      <Handoff
+        data={q.data}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        skeleton={<ListSkeleton rows={7} rowHeight={86} />}
+        label="badges"
+      >
+        {(d) => <BadgeList data={d} />}
+      </Handoff>
     </Page>
+  )
+}
+
+function BadgeList({ data }: { data: BadgesData }) {
+  return (
+    <div className="flex flex-col gap-4 px-5 pt-2 pb-8">
+      <H1>
+        {data.badges.filter((b) => b.earned).length} of {data.badges.length} badges earned
+      </H1>
+      <ul className="flex flex-col gap-3">
+        {data.badges.map((b) => (
+          <Badge key={b.id} b={b} />
+        ))}
+      </ul>
+    </div>
   )
 }
 
