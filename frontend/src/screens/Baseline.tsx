@@ -121,9 +121,6 @@ function BaselineForm({
           required
         />
       </div>
-      <p className="text-[14px] text-muted">
-        Your numbers stay in your own account. They are never in the app's code.
-      </p>
       {save.error && <Status kind="error">{errorMessage(save.error)}</Status>}
       <Button type="submit" disabled={readOnly || !complete} busy={save.isPending}>
         Save baseline

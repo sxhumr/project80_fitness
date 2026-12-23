@@ -1,17 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Me } from '@project80/shared'
+import { POLICY_VERSION, RETENTION, type ConsentDecision, type Me } from '@project80/shared'
 import { HttpError } from '../http/errors.js'
 import type { Account, AuthRepository } from '../repositories/auth.js'
 import { hashPassword, verifyPassword } from './passwords.js'
 
 const MINUTE = 60_000
-export const OWNER_SESSION_MS = 30 * 24 * 60 * MINUTE
-export const DEMO_SESSION_MS = 2 * 60 * MINUTE
+export const OWNER_SESSION_MS = RETENTION.ownerSessionDays * 24 * 60 * MINUTE
+export const DEMO_SESSION_MS = RETENTION.demoSessionHours * 60 * MINUTE
 
 /** Five wrong passwords in 15 minutes lock that address and that username for the rest of the window. */
-export const LOGIN_LIMIT = { max: 5, windowMs: 15 * MINUTE }
+export const LOGIN_LIMIT = { max: 5, windowMs: RETENTION.loginWindowMinutes * MINUTE }
 /** Demo sessions are cheap but not free: each one is a database row. */
-export const DEMO_LIMIT = { max: 20, windowMs: 60 * MINUTE }
+export const DEMO_LIMIT = { max: 20, windowMs: RETENTION.demoWindowMinutes * MINUTE }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
@@ -24,11 +24,7 @@ export interface IssuedSession {
   me: Me
 }
 
-const toMe = (a: Pick<Account, 'username' | 'role'>): Me => ({
-  username: a.username,
-  role: a.role,
-  readOnly: a.role === 'demo',
-})
+type SessionAccount = Pick<Account, 'id' | 'username' | 'role'>
 
 export function authService(repo: AuthRepository, now: () => Date) {
   async function hit(key: string, limit: { max: number; windowMs: number }): Promise<void> {
@@ -50,12 +46,28 @@ export function authService(repo: AuthRepository, now: () => Date) {
     }
   }
 
+  /** The owner answers once per policy version; each demo visitor answers once per demo session. */
+  async function consentRequired(account: SessionAccount, sessionId: string): Promise<boolean> {
+    const latest = await repo.latestConsent(account.id, account.role === 'demo' ? sessionId : null)
+    return !(latest?.decision === 'accepted' && latest.policyVersion === POLICY_VERSION)
+  }
+
+  async function me(account: SessionAccount, sessionId: string): Promise<Me> {
+    return {
+      username: account.username,
+      role: account.role,
+      readOnly: account.role === 'demo',
+      consent: { required: await consentRequired(account, sessionId), version: POLICY_VERSION },
+    }
+  }
+
   async function issue(account: Account, ttl: number): Promise<IssuedSession> {
     const token = randomBytes(32).toString('base64url')
     const at = now()
     const expiresAt = new Date(at.getTime() + ttl)
-    await repo.createSession(sha256(token), account.id, expiresAt, at)
-    return { token, expiresAt, me: toMe(account) }
+    const sessionId = sha256(token)
+    await repo.createSession(sessionId, account.id, expiresAt, at)
+    return { token, expiresAt, me: await me(account, sessionId) }
   }
 
   return {
@@ -76,6 +88,10 @@ export function authService(repo: AuthRepository, now: () => Date) {
       }
       await repo.clearAttempt(`user:${username.toLowerCase()}`)
       await repo.deleteExpiredSessions(now())
+      // Counters older than the longest window serve no purpose, and they hold IP addresses.
+      await repo.deleteStaleAttempts(
+        new Date(now().getTime() - Math.max(LOGIN_LIMIT.windowMs, DEMO_LIMIT.windowMs)),
+      )
       return issue(account, OWNER_SESSION_MS)
     },
 
@@ -106,7 +122,39 @@ export function authService(repo: AuthRepository, now: () => Date) {
       await repo.deleteSession(sessionId)
     },
 
-    me: toMe,
+    me,
+
+    /**
+     * Records an answer to the cookie and data policy. Declining ends the session: the only cookie the app
+     * sets is the one that keeps you signed in, so there is nothing optional to switch off instead.
+     */
+    async recordConsent(
+      account: SessionAccount,
+      sessionId: string,
+      decision: ConsentDecision,
+      version: string,
+    ): Promise<{ signedOut: boolean }> {
+      if (version !== POLICY_VERSION) {
+        throw new HttpError(
+          409,
+          'policy_changed',
+          'The policy has changed. Reload the page to read the new version.',
+        )
+      }
+      // A demo visitor's answer is tied to their session; it is deleted when the session is.
+      const declinedDemo = decision === 'declined' && account.role === 'demo'
+      if (!declinedDemo) {
+        await repo.addConsent({
+          accountId: account.id,
+          sessionId: account.role === 'demo' ? sessionId : null,
+          decision,
+          policyVersion: version,
+          decidedAt: now(),
+        })
+      }
+      if (decision === 'declined') await repo.deleteSession(sessionId)
+      return { signedOut: decision === 'declined' }
+    },
   }
 }
 

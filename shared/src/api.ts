@@ -20,6 +20,7 @@ import type {
   XpEvent,
 } from './types.js'
 import type { Level, RunSegment } from './weeks.js'
+import type { ConsentDecision } from './policy.js'
 import type { WeeklyAverage } from './weight.js'
 
 export type Role = 'owner' | 'demo'
@@ -28,6 +29,20 @@ export interface Me {
   username: string
   role: Role
   readOnly: boolean
+  /** Whether this person has accepted the current cookie and data policy. */
+  consent: { required: boolean; version: string }
+}
+
+export interface ConsentRequest {
+  decision: 'accept' | 'decline'
+  /** The policy version the person was shown, so a stale screen cannot accept a newer policy. */
+  version: string
+}
+
+export interface ConsentResponse {
+  decision: ConsentDecision
+  /** Declining signs the person out: the app cannot work without its one essential cookie. */
+  signedOut: boolean
 }
 
 export interface ApiError {

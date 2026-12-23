@@ -1,8 +1,8 @@
 import { Router, type CookieOptions, type Request, type Response } from 'express'
-import type { Me } from '@project80/shared'
+import type { ConsentResponse, Me } from '@project80/shared'
 import { sessionCookieName } from '../http/cookies.js'
 import { authed, requireAuth } from '../http/middleware.js'
-import { loginSchema } from '../http/schemas.js'
+import { consentSchema, loginSchema } from '../http/schemas.js'
 import type { AuthService, IssuedSession } from '../services/auth.js'
 
 export function authRoutes(auth: AuthService, cookieSecure: boolean): Router {
@@ -34,8 +34,19 @@ export function authRoutes(auth: AuthService, cookieSecure: boolean): Router {
     res.clearCookie(name, cookie()).status(204).end()
   })
 
-  router.get('/me', requireAuth(auth, cookieSecure), (_req, res) => {
-    res.json(auth.me(authed(res).account))
+  router.get('/me', requireAuth(auth, cookieSecure), async (_req, res) => {
+    const { account, sessionId } = authed(res)
+    res.json(await auth.me(account, sessionId))
+  })
+
+  // Allowed for demo sessions too: it records the visitor's own answer and touches no game data.
+  router.post('/consent', requireAuth(auth, cookieSecure), async (req, res) => {
+    const { decision, version } = consentSchema.parse(req.body)
+    const { account, sessionId } = authed(res)
+    const recorded = decision === 'accept' ? 'accepted' : 'declined'
+    const { signedOut } = await auth.recordConsent(account, sessionId, recorded, version)
+    if (signedOut) res.clearCookie(name, cookie())
+    res.json({ decision: recorded, signedOut } satisfies ConsentResponse)
   })
 
   return router

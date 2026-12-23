@@ -10,6 +10,7 @@ import {
   type BaselineRequest,
   type BossAttempt,
   type CheckInRequest,
+  type ConsentRequest,
   type LogSessionRequest,
   type Settings,
   type Week,
@@ -31,6 +32,11 @@ const weight = z.number().min(30).max(300)
 const waist = z.number().min(40).max(250)
 const plank = z.number().int().min(0).max(3600)
 const pushUps = z.number().int().min(0).max(500)
+
+export const consentSchema = z.strictObject({
+  decision: z.enum(['accept', 'decline']),
+  version: z.string().min(1).max(32),
+}) satisfies z.ZodType<ConsentRequest>
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1).max(64),

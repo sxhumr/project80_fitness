@@ -1,5 +1,6 @@
 import request from 'supertest'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { POLICY_VERSION } from '@project80/shared'
 import { seedDemo } from '../src/demo/seed.js'
 import { OWNER, setup, type TestApp } from './helpers.js'
 
@@ -27,6 +28,7 @@ const DATA_ENDPOINTS: [string, string][] = [
   ['get', '/api/backup'],
   ['post', '/api/restore'],
   ['get', '/api/auth/me'],
+  ['post', '/api/auth/consent'],
   ['post', '/api/auth/logout'],
 ]
 
@@ -58,7 +60,7 @@ describe('signed out', () => {
 describe('login', () => {
   it('sets an HttpOnly, SameSite=Strict cookie with an expiry', async () => {
     const res = await request(t.app).post('/api/auth/login').send(OWNER).expect(200)
-    expect(res.body).toEqual({ username: OWNER.username, role: 'owner', readOnly: false })
+    expect(res.body).toMatchObject({ username: OWNER.username, role: 'owner', readOnly: false })
     const cookie = String(res.headers['set-cookie'])
     expect(cookie).toMatch(/HttpOnly/)
     expect(cookie).toMatch(/SameSite=Strict/)
@@ -129,5 +131,61 @@ describe('demo', () => {
     const state = await owner.get('/api/state').expect(200)
     expect(state.body.doneSessions).toBe(0)
     expect(state.body.xp).toBe(0)
+  })
+})
+
+describe('cookie and data policy', () => {
+  const accept = { decision: 'accept', version: POLICY_VERSION }
+
+  it('asks the owner once, and remembers the answer across sign-ins in the database', async () => {
+    const t3 = await setup()
+    const first = await t3.owner()
+    expect((await first.get('/api/auth/me').expect(200)).body.consent).toEqual({
+      required: true,
+      version: POLICY_VERSION,
+    })
+    await first.post('/api/auth/consent').send(accept).expect(200, { decision: 'accepted', signedOut: false })
+    expect((await first.get('/api/auth/me').expect(200)).body.consent.required).toBe(false)
+
+    const second = await t3.owner()
+    expect((await second.get('/api/auth/me').expect(200)).body.consent.required).toBe(false)
+  })
+
+  it('signs out on decline and asks again next time', async () => {
+    const t3 = await setup()
+    const agent = await t3.owner()
+    const res = await agent
+      .post('/api/auth/consent')
+      .send({ ...accept, decision: 'decline' })
+      .expect(200)
+    expect(res.body).toEqual({ decision: 'declined', signedOut: true })
+    expect(String(res.headers['set-cookie'])).toMatch(/p80_session=;/)
+    await agent.get('/api/state').expect(401)
+    const again = await t3.owner()
+    expect((await again.get('/api/auth/me').expect(200)).body.consent.required).toBe(true)
+  })
+
+  it('refuses an answer to an older policy and a malformed one', async () => {
+    const agent = await t.owner()
+    expect(
+      (
+        await agent
+          .post('/api/auth/consent')
+          .send({ ...accept, version: '2020-01-01' })
+          .expect(409)
+      ).body.error.code,
+    ).toBe('policy_changed')
+    await agent.post('/api/auth/consent').send({ decision: 'maybe', version: POLICY_VERSION }).expect(400)
+  })
+
+  it('lets each demo visitor answer for their own session only', async () => {
+    const one = request.agent(t.app)
+    await one.post('/api/auth/demo').send({}).expect(200)
+    await one.post('/api/auth/consent').send(accept).expect(200)
+    expect((await one.get('/api/auth/me').expect(200)).body.consent.required).toBe(false)
+
+    const two = request.agent(t.app)
+    await two.post('/api/auth/demo').send({}).expect(200)
+    expect((await two.get('/api/auth/me').expect(200)).body.consent.required).toBe(true)
   })
 })

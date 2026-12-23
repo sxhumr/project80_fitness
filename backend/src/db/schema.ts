@@ -134,3 +134,19 @@ export const checkIns = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.accountId, t.week] })],
 )
+
+/**
+ * Each answer to the cookie and data policy, kept as a record of who agreed to which version and when.
+ * The owner's answers belong to the account. A demo visitor's answer belongs to their session and is
+ * deleted with it, because the demo account is shared by everyone who tries it.
+ */
+export const consents = sqliteTable('consents', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  accountId: integer('account_id')
+    .notNull()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  sessionId: text('session_id').references(() => authSessions.id, { onDelete: 'cascade' }),
+  decision: text('decision', { enum: ['accepted', 'declined'] }).notNull(),
+  policyVersion: text('policy_version').notNull(),
+  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }).notNull(),
+})

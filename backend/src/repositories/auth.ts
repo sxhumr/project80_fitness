@@ -1,6 +1,7 @@
-import { and, eq, lt } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt } from 'drizzle-orm'
+import type { ConsentDecision } from '@project80/shared'
 import type { Db } from '../db/client.js'
-import { accounts, authSessions, loginAttempts, settings } from '../db/schema.js'
+import { accounts, authSessions, consents, loginAttempts, settings } from '../db/schema.js'
 
 export type Account = typeof accounts.$inferSelect
 
@@ -85,7 +86,28 @@ export function authRepository(db: Db) {
     },
 
     async deleteStaleAttempts(before: Date): Promise<void> {
-      await db.delete(loginAttempts).where(and(lt(loginAttempts.windowStartedAt, before)))
+      await db.delete(loginAttempts).where(lt(loginAttempts.windowStartedAt, before))
+    },
+
+    /** The latest answer: the account's own for the owner, the session's for a demo visitor. */
+    async latestConsent(accountId: number, sessionId: string | null) {
+      return db.query.consents.findFirst({
+        where: and(
+          eq(consents.accountId, accountId),
+          sessionId === null ? isNull(consents.sessionId) : eq(consents.sessionId, sessionId),
+        ),
+        orderBy: [desc(consents.decidedAt), desc(consents.id)],
+      })
+    },
+
+    async addConsent(input: {
+      accountId: number
+      sessionId: string | null
+      decision: ConsentDecision
+      policyVersion: string
+      decidedAt: Date
+    }): Promise<void> {
+      await db.insert(consents).values(input)
     },
   }
 }

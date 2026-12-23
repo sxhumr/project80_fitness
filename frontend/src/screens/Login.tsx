@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
 import { useLogin, useMe, useStartDemo } from '../api/queries'
 import { Hills } from '../art/Hills'
@@ -13,7 +13,8 @@ export function Login() {
   const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const from = (location.state as { from?: string } | null)?.from ?? '/'
+  const state = location.state as { from?: string; declined?: boolean } | null
+  const from = state?.from ?? '/'
 
   if (me.data) return <Navigate to={from} replace />
 
@@ -35,6 +36,12 @@ export function Login() {
             A 40-day fitness campaign. Consistency beats the scale.
           </p>
         </div>
+        {state?.declined && (
+          <Status kind="ok">
+            You declined the cookie and data policy, so you are signed out. The app needs its one sign-in
+            cookie to work.
+          </Status>
+        )}
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <Field
             id="username"
@@ -60,8 +67,7 @@ export function Login() {
         </form>
         <div className="rounded-[20px] bg-lilac p-4">
           <p className="text-[15px]">
-            <b>Just looking?</b> Explore a read-only demo with a fictional player. Nothing you do there is
-            saved.
+            <b>Just looking?</b> Explore a read-only demo with a fictional player.
           </p>
           <Button
             variant="ink"
@@ -72,6 +78,12 @@ export function Login() {
             Try the demo
           </Button>
         </div>
+        <Link
+          to="/privacy"
+          className="inline-flex min-h-12 items-center self-start text-[15px] font-semibold text-jacaranda underline"
+        >
+          Cookie and data policy
+        </Link>
       </div>
     </Page>
   )
