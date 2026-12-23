@@ -1,0 +1,31 @@
+# Private product spec and design references
+PROJECT80_BUILD.md
+design/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local databases and backups
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+backups/
+project80-backup-*.json
+
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+.vercel/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.log
