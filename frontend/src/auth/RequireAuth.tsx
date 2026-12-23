@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useLogout, useMe } from '../api/queries'
+import { ConsentDialog } from '../components/ConsentDialog'
 import { ErrorState, Loading, Page } from '../components/ui'
 
 /** Every screen except sign-in sits behind this. The server enforces the same rule on every endpoint. */
@@ -23,6 +24,7 @@ export function RequireAuth() {
     <>
       {me.data.readOnly && <DemoBanner />}
       <Outlet />
+      {me.data.consent.required && <ConsentDialog version={me.data.consent.version} />}
     </>
   )
 }

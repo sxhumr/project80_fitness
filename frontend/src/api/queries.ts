@@ -9,6 +9,8 @@ import type {
   CheckInPreview,
   CheckInRequest,
   CheckInResponse,
+  ConsentRequest,
+  ConsentResponse,
   GameState,
   LogSessionRequest,
   Me,
@@ -62,6 +64,24 @@ function useSignIn(path: string) {
 }
 export const useLogin = () => useSignIn('/auth/login')
 export const useStartDemo = () => useSignIn('/auth/demo')
+
+/** Records the answer to the cookie and data policy. A decline ends the session on the server. */
+export function useConsent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ConsentRequest) => api<ConsentResponse>('/auth/consent', 'POST', body),
+    onSuccess: (res) => {
+      if (res.signedOut) {
+        qc.clear()
+        qc.setQueryData(keys.me, null)
+      } else {
+        qc.setQueryData<Me | null>(keys.me, (me) =>
+          me ? { ...me, consent: { ...me.consent, required: false } } : me,
+        )
+      }
+    },
+  })
+}
 
 export function useLogout() {
   const qc = useQueryClient()

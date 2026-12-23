@@ -141,7 +141,9 @@ With the GitHub repository connected, every push to `main` redeploys both projec
 
 ## Privacy
 
-The owner's measurements live only in the database. The repository holds no personal data: seeds, tests and screenshots use fictional numbers. The private build brief and design references are git-ignored. There is no analytics.
+The app has a cookie and data policy at `/privacy`, generated from the same retention values the server enforces. Each person is asked to accept it on their first sign-in, and again whenever its version changes. Answers are stored in the `consents` table. The app's only cookie is the essential session cookie, so declining signs you out.
+
+The repository holds no personal data: seeds, tests and screenshots use fictional numbers, and the private build brief and design references are git-ignored. There is no analytics.
 
 ## Limitations
 

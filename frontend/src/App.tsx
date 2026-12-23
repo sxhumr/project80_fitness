@@ -10,6 +10,7 @@ import { Done } from './screens/Done'
 import { HomeWorkout } from './screens/HomeWorkout'
 import { Login } from './screens/Login'
 import { NotFound } from './screens/NotFound'
+import { Privacy } from './screens/Privacy'
 import { Progress } from './screens/Progress'
 import { Run } from './screens/Run'
 import { Settings } from './screens/Settings'
@@ -18,6 +19,7 @@ import { Today } from './screens/Today'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
+  { path: '/privacy', element: <Privacy /> },
   {
     element: <RequireAuth />,
     children: [

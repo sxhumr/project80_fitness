@@ -42,6 +42,9 @@ function View({ settings }: { settings: SettingsValues }) {
       <Card>
         <H2>Account</H2>
         <p className="mt-1 text-[15px] text-muted">Signed in as {me?.username}.</p>
+        <ButtonLink to="/privacy" variant="ghost" className="mt-3 w-full">
+          Cookie and data policy
+        </ButtonLink>
         <Button
           variant="ghost"
           className="mt-3 w-full"
@@ -80,7 +83,7 @@ function PlayerForm({ settings }: { settings: SettingsValues }) {
           step={0.1}
           value={target}
           onChange={(e) => setTarget(e.target.value)}
-          hint="Draws the goal line and unlocks the Legendary badge. Kept in your account, never in the code."
+          hint="Draws the goal line and unlocks the Legendary badge."
         />
         <Field
           id="tz"
