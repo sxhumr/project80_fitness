@@ -37,7 +37,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="pb-safe sticky bottom-0 mt-auto grid grid-cols-4 border-t border-line bg-white"
+      className="tabbar pb-safe px-safe grid shrink-0 grid-cols-4 border-t border-line bg-white select-none"
     >
       {TABS.map((t) => (
         <NavLink
@@ -45,7 +45,7 @@ export function TabBar() {
           to={t.to}
           end={t.to === '/'}
           className={({ isActive }) =>
-            `flex min-h-[64px] flex-col items-center justify-center gap-1 text-[13px] font-semibold ${isActive ? 'text-jacaranda' : 'text-muted'}`
+            `pressable flex min-h-[64px] flex-col items-center justify-center gap-1 text-[13px] font-semibold ${isActive ? 'text-jacaranda' : 'text-muted'}`
           }
         >
           {t.icon}

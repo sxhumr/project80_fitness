@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { errorMessage } from '../api/client'
+import { useBack } from '../lib/useBack'
 
 type Variant = 'gold' | 'ink' | 'ghost' | 'danger'
 
@@ -12,7 +13,7 @@ const VARIANT: Record<Variant, string> = {
 }
 
 const base =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+  'pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-bold disabled:cursor-not-allowed disabled:opacity-50'
 
 export function Button({
   variant = 'gold',
@@ -78,30 +79,7 @@ export function H2({ children, className = '' }: { children: ReactNode; classNam
   return <h2 className={`font-display text-[26px] leading-tight font-bold ${className}`}>{children}</h2>
 }
 
-const TONE = {
-  light: 'bg-white text-ink',
-  warm: 'bg-[#fff6ee] text-ink',
-  dark: 'on-dark bg-ink text-white',
-} as const
-
-/** The page frame: one phone-width column, centred on larger screens. */
-export function Page({
-  children,
-  className = '',
-  tone = 'light',
-}: {
-  children: ReactNode
-  className?: string
-  tone?: keyof typeof TONE
-}) {
-  return (
-    <main
-      className={`pt-safe mx-auto flex min-h-dvh w-full max-w-[480px] flex-col ${TONE[tone]} ${className}`}
-    >
-      {children}
-    </main>
-  )
-}
+export { Page } from './Page'
 
 export function TopBar({
   back = '/',
@@ -109,19 +87,22 @@ export function TopBar({
   label,
   dark = false,
 }: {
+  /** Where Back goes when the page was opened directly; otherwise it returns to the previous screen. */
   back?: string
   backLabel?: string
   label?: string
   dark?: boolean
 }) {
+  const goBack = useBack(back)
   return (
     <div className="flex items-center justify-between px-5 pt-4">
-      <Link
-        to={back}
-        className={`-ml-2 inline-flex min-h-12 min-w-12 items-center px-2 text-[16px] font-semibold ${dark ? 'text-gold' : 'text-jacaranda'}`}
+      <button
+        type="button"
+        onClick={goBack}
+        className={`pressable -ml-2 inline-flex min-h-12 min-w-12 items-center px-2 text-[16px] font-semibold ${dark ? 'text-gold' : 'text-jacaranda'}`}
       >
         ← {backLabel}
-      </Link>
+      </button>
       {label && (
         <span className={`text-[15px] font-semibold ${dark ? 'text-[#cfc4f5]' : 'text-muted'}`}>{label}</span>
       )}
@@ -184,14 +165,14 @@ export function Field({
   ...input
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; id: string }) {
   return (
-    <div className={className}>
+    <div className={`min-w-0 ${className}`}>
       <label htmlFor={id} className="block text-[15px] font-semibold">
         {label}
       </label>
       <input
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="mt-1 block min-h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-[17px] focus:border-jacaranda"
+        className="mt-1 block min-h-12 w-full min-w-0 rounded-xl border-2 border-line bg-white px-3 text-[17px] focus:border-jacaranda"
         {...input}
       />
       {hint && (

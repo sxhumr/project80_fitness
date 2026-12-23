@@ -4,13 +4,12 @@ import type { RestoreResult, Settings as SettingsValues } from '@project80/share
 import { errorMessage } from '../api/client'
 import { fetchBackup, useLogout, useMe, useRestore, useSaveSettings, useSettings } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
-import { TabBar } from '../components/TabBar'
 import { Button, ButtonLink, Card, ErrorState, Field, H1, H2, Loading, Page, Status } from '../components/ui'
 
 export function Settings() {
   const q = useSettings()
   return (
-    <Page>
+    <Page nav>
       {q.isPending ? (
         <Loading />
       ) : q.isError ? (
@@ -18,7 +17,6 @@ export function Settings() {
       ) : (
         <View settings={q.data} />
       )}
-      <TabBar />
     </Page>
   )
 }

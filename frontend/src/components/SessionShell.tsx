@@ -116,8 +116,11 @@ export function defaultDate(d: SessionDetail): string {
   return d.session.date < range.max ? d.session.date : range.max
 }
 
-/** After a save, show what it earned. */
+/**
+ * After a save, show what it earned. The XP screen replaces the workout in history, so Back from it returns
+ * to wherever the workout was opened (Campaign or Today) rather than to the finished form.
+ */
 export function useAfterSave() {
   const navigate = useNavigate()
-  return (id: string) => (xp: XpChange) => void navigate(`/done/${id}`, { state: xp })
+  return (id: string) => (xp: XpChange) => void navigate(`/done/${id}`, { state: xp, replace: true })
 }

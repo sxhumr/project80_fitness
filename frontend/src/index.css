@@ -18,8 +18,35 @@
   html {
     -webkit-text-size-adjust: 100%;
   }
+  /* The document never scrolls or bounces: the app shell is fixed and only .app-scroll moves. */
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
   body {
     @apply bg-lilac font-sans text-[16px] text-ink antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* iPhone Safari draws date fields as a native control with its own width and centred text: make them
+     fill their box like every other field. */
+  input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
+  }
+  /* Safari zooms into any field with text under 16px. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
   }
   /* A visible focus ring for keyboard users on every interactive element. */
   :focus-visible {
@@ -36,6 +63,32 @@
   }
 }
 
+/* The one scrolling area. Its bounce stays inside it instead of dragging the whole app. */
+.app-scroll {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* The tab bar steps aside while the on-screen keyboard is up, so it never covers a field. */
+[data-keyboard='open'] .tabbar {
+  display: none;
+}
+
+/* Feedback on touch, which has no hover: tappable things dim and shrink slightly while pressed. */
+.pressable {
+  transition:
+    transform 80ms ease-out,
+    background-color 80ms ease-out;
+}
+.pressable:active {
+  transform: scale(0.98);
+}
+
+@utility px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
 }

@@ -4,8 +4,9 @@ import { errorMessage } from '../api/client'
 import { useGameState, useUndoLog } from '../api/queries'
 import { Shield } from '../art/Shield'
 import { useReadOnly } from '../auth/RequireAuth'
-import { Button, ButtonLink, H1, Loading, Page, Status } from '../components/ui'
+import { Button, H1, Loading, Page, Status } from '../components/ui'
 import { eventLabel } from '../lib/format'
+import { useBack } from '../lib/useBack'
 
 export function Done() {
   const { id = '' } = useParams()
@@ -14,13 +15,14 @@ export function Done() {
   const undo = useUndoLog()
   const readOnly = useReadOnly()
   const session = sessionById(id)
+  const goBack = useBack('/')
 
   if (undo.isSuccess) {
     return (
       <Page className="gap-4 p-5">
         <H1>Undone</H1>
         <p className="text-[17px] text-muted">The session is no longer logged, and its XP is gone.</p>
-        <ButtonLink to="/">Back to today</ButtonLink>
+        <Button onClick={goBack}>Continue</Button>
       </Page>
     )
   }
@@ -74,9 +76,9 @@ export function Done() {
             <p className="text-[16px]">Your {session.kind === 'cardio' ? 'run' : 'session'} is saved.</p>
           )
         )}
-        <ButtonLink to="/" className="mt-2">
-          Back to today
-        </ButtonLink>
+        <Button className="mt-2" onClick={goBack}>
+          Continue
+        </Button>
         <Button
           variant="danger"
           disabled={readOnly || !session}
