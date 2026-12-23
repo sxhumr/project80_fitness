@@ -1,19 +1,18 @@
 import { useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
-import { WEEK_INFO, type GameState } from '@project80/shared'
+import { WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useDeleteWalk, useGameState, useSaveWalk } from '../api/queries'
 import { Hills } from '../art/Hills'
 import { useReadOnly } from '../auth/RequireAuth'
-import { TabBar } from '../components/TabBar'
 import { WeekStrip } from '../components/WeekStrip'
 import { Button, ButtonLink, Card, ErrorState, Loading, Page, Status, XpBar } from '../components/ui'
-import { formatLong, missionLine, sessionPath } from '../lib/format'
+import { formatLong, sessionPath } from '../lib/format'
 
 export function Today() {
   const state = useGameState()
   return (
-    <Page>
+    <Page nav>
       {state.isPending ? (
         <Loading />
       ) : state.isError ? (
@@ -21,7 +20,6 @@ export function Today() {
       ) : (
         <TodayView s={state.data} />
       )}
-      <TabBar />
     </Page>
   )
 }
@@ -33,13 +31,14 @@ function Header({ s }: { s: GameState }) {
         ? `${1 - s.dayNumber} days to go`
         : 'Season 1 complete'
       : `Day ${s.dayNumber} of 40`
+  // 16:9, cropped evenly from the 390 × 304 artwork so the flag clears the heading. Today's date moved
+  // into the reminder card below.
   return (
-    <header className="relative h-[304px] overflow-hidden">
-      <Hills className="absolute inset-0 h-full w-full" />
-      <div className="absolute inset-x-5 top-6 flex items-start justify-between">
+    <header className="relative aspect-video w-full shrink-0 overflow-hidden">
+      <Hills className="absolute inset-0 h-full w-full" align="xMidYMid slice" />
+      <div className="absolute inset-x-5 top-4 flex items-start justify-between">
         <div>
-          <p className="text-[15px] font-semibold">{formatLong(s.today)}</p>
-          <h1 className="font-display mt-0.5 text-[46px] leading-none font-extrabold">{heading}</h1>
+          <h1 className="font-display text-[44px] leading-none font-extrabold">{heading}</h1>
           {s.week && (
             <p className="mt-1 text-[15px] font-semibold">
               Level {s.level}, {WEEK_INFO[s.week].name}
@@ -49,7 +48,7 @@ function Header({ s }: { s: GameState }) {
         <Link
           to="/badges"
           aria-label="Your badges"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-ink"
+          className="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ink"
         >
           <svg
             aria-hidden="true"
@@ -70,35 +69,64 @@ function Header({ s }: { s: GameState }) {
   )
 }
 
-function Mission({ s }: { s: GameState }) {
-  const m = s.mission
-  if (!m) {
-    return (
-      <Card dark>
-        <p className="text-[14px] font-semibold text-[#cfc4f5]">This week</p>
-        <h2 className="font-display mt-1 text-[32px] leading-tight font-bold">Every mission is done</h2>
-        <p className="mt-1 text-[15px] text-[#ddd6f6]">Rest well. Nothing here asks for extra training.</p>
-      </Card>
-    )
-  }
-  const isToday = m.date === s.today
-  const label = isToday
-    ? "Today's mission"
-    : s.restDay
-      ? `Rest day. Next up: ${formatLong(m.date)}`
-      : 'Still to do this week'
+function todayLine(r: TodayReminder, s: GameState): string {
+  if (s.week === null) return s.dayNumber < 1 ? 'The campaign has not started yet' : 'Season 1 is complete'
+  if (!r.session) return 'Today is a rest day'
+  if (r.session.state === 'done') return `${r.session.title}: done`
+  return r.session.title
+}
+
+/** A quick reminder that reads at a glance: the date, what today is, what it involves, and what is next. */
+function Reminder({ s }: { s: GameState }) {
+  const r = s.reminder
+  const open = r.session?.state === 'open'
   return (
     <Card dark>
-      <div className="flex justify-between text-[14px] font-semibold text-[#cfc4f5]">
-        <span>{label}</span>
-        <span className="text-gold">+{m.xp} XP</span>
+      <p className="font-display text-[26px] leading-tight font-bold">{formatLong(r.date)}</p>
+      <div className="mt-1 flex items-baseline justify-between gap-3">
+        <h2 className="text-[18px] font-semibold text-[#ddd6f6]">{todayLine(r, s)}</h2>
+        {open && r.session && <span className="shrink-0 font-semibold text-gold">+{r.session.xp} XP</span>}
       </div>
-      <h2 className="font-display mt-1 text-[32px] leading-[1.05] font-bold">{m.title}</h2>
-      <p className="mt-1 text-[15px] leading-snug text-[#ddd6f6]">{missionLine(m.kind, s.level)}</p>
-      {m.state !== 'upcoming' && (
-        <ButtonLink to={sessionPath(m)} className="mt-4 w-full">
-          {m.kind === 'cardio' ? 'Start run' : 'Start session'}
+      {r.session && r.summary && <p className="mt-1 text-[15px] leading-snug text-[#cfc4f5]">{r.summary}</p>}
+      {r.items.length > 0 && (
+        <ul
+          className="mt-3 flex flex-col divide-y divide-white/10 rounded-2xl bg-white/5 px-3"
+          aria-label="Today's plan"
+        >
+          {r.items.map((item) => (
+            <li key={item.label} className="flex justify-between gap-3 py-2 text-[15px]">
+              <span>{item.label}</span>
+              <span className="shrink-0 font-semibold text-gold">{item.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && r.session && (
+        <ButtonLink to={sessionPath(r.session)} className="mt-4 w-full">
+          {r.session.kind === 'cardio' ? 'Start run' : 'Start session'}
         </ButtonLink>
+      )}
+      {r.next && (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <p className="text-[13px] font-semibold tracking-wide text-[#cfc4f5] uppercase">Next up</p>
+          <p className="mt-0.5 text-[16px]">
+            <b>{formatLong(r.next.date)}</b>: {r.next.title}
+          </p>
+          <p className="text-[15px] leading-snug text-[#cfc4f5]">{r.next.summary}</p>
+        </div>
+      )}
+      {r.stillOpen.length > 0 && (
+        <p className="mt-3 text-[15px] text-[#cfc4f5]">
+          Still open this week:{' '}
+          {r.stillOpen.map((x, i) => (
+            <span key={x.id}>
+              {i > 0 && ', '}
+              <Link to={sessionPath(x)} className="font-semibold text-gold underline">
+                {x.title}
+              </Link>
+            </span>
+          ))}
+        </p>
       )}
     </Card>
   )
@@ -123,7 +151,7 @@ function TodayView({ s }: { s: GameState }) {
         )}
         <XpBar {...s.rank} name={s.rank.name} />
         {s.pausedNote && <Status kind="ok">{s.pausedNote}</Status>}
-        <Mission s={s} />
+        <Reminder s={s} />
         {s.days.length > 0 && <WeekStrip days={s.days} />}
         {current && !current.boss.won && (
           <Link

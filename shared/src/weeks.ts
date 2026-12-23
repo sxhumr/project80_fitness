@@ -1,5 +1,5 @@
-import { END, RUNS, SCHEDULE, START, addDays } from './plan.js'
-import type { CheckIn, DateStr, SessionLog, Week } from './types.js'
+import { END, EXERCISES, RUNS, SCHEDULE, START, addDays } from './plan.js'
+import type { CheckIn, DateStr, SessionKind, SessionLog, Week } from './types.js'
 
 export const WEEKS: readonly Week[] = [1, 2, 3, 4, 5, 6]
 
@@ -79,4 +79,58 @@ export function volumeFor(level: Level, week: Week, logs: SessionLog[]): { sets:
       logs.some((l) => l.id === s.id && l.status === 'missed' && l.reason === 'sore'),
     )
   return sore ? { sets: Math.min(base.sets, 2), rounds: Math.min(base.rounds, 2) } : base
+}
+
+export interface PlanItem {
+  label: string
+  detail: string
+}
+
+/** One line on what a session asks for, for a quick reminder. */
+export function planSummary(
+  kind: SessionKind,
+  level: Level,
+  volume: { sets: number; rounds: number },
+): string {
+  switch (kind) {
+    case 'cardio':
+      return `${describeRun(level)}, with a 5 min warm-up and cool-down`
+    case 'strengthA':
+    case 'strengthB':
+      return `Six exercises, ${volume.sets} sets each`
+    case 'home':
+      return `Five-move circuit, ${volume.rounds} rounds`
+    case 'adventure':
+      return 'Anything active outdoors: a hike, ride, swim or long walk'
+  }
+}
+
+/** What to do, line by line: exercises with sets and reps, the circuit, or the run's intervals. */
+export function planItems(
+  kind: SessionKind,
+  level: Level,
+  volume: { sets: number; rounds: number },
+): PlanItem[] {
+  switch (kind) {
+    case 'strengthA':
+    case 'strengthB':
+      return EXERCISES[kind].map((name) => ({
+        label: name,
+        detail: name === 'Planks' ? `${volume.sets} × hold` : `${volume.sets} × 10–12`,
+      }))
+    case 'home':
+      return EXERCISES.home.map((name) => ({ label: name, detail: `× ${volume.rounds}` }))
+    case 'cardio': {
+      const plan = RUNS[level]
+      const main =
+        level === 1
+          ? { label: 'Brisk walk', detail: `${plan.walk} min` }
+          : level === 6
+            ? { label: 'Continuous easy run', detail: '20–25 min' }
+            : { label: `${plan.jog} min jog, ${plan.walk} min walk`, detail: `× ${plan.rounds}` }
+      return [{ label: 'Warm-up walk', detail: '5 min' }, main, { label: 'Cool-down walk', detail: '5 min' }]
+    }
+    case 'adventure':
+      return [{ label: 'Hike, ride, swim or long walk', detail: 'your choice' }]
+  }
 }

@@ -1,9 +1,6 @@
 import {
   KIND_LABEL,
-  LEVEL_VOLUME,
   METRIC_LABEL,
-  describeRun,
-  type Level,
   type ScheduledSession,
   type SessionKind,
   type XpEvent,
@@ -40,19 +37,3 @@ export function formatLong(date: string): string {
 }
 
 export const kg = (n: number) => `${n.toFixed(1)} kg`
-
-/** One line about what a session asks for at a training level. */
-export function missionLine(kind: SessionKind, level: Level): string {
-  const { sets, rounds } = LEVEL_VOLUME[level]
-  switch (kind) {
-    case 'cardio':
-      return `${describeRun(level)}, plus 5 min warm-up and cool-down.`
-    case 'strengthA':
-    case 'strengthB':
-      return `Six exercises, ${sets} sets of 10 to 12 reps.`
-    case 'home':
-      return `Five-move circuit, ${rounds} rounds.`
-    case 'adventure':
-      return 'Get outside: a hike, ride, swim or long walk. Anything active counts.'
-  }
-}

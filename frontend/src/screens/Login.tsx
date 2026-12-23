@@ -2,8 +2,9 @@ import { useState, type SubmitEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
 import { useLogin, useMe, useStartDemo } from '../api/queries'
-import { Hills } from '../art/Hills'
-import { Button, Field, H1, Page, Status } from '../components/ui'
+import { Logo } from '../art/Logo'
+import { PasswordField } from '../components/PasswordField'
+import { Button, Field, Page, Status } from '../components/ui'
 
 export function Login() {
   const me = useMe()
@@ -26,15 +27,15 @@ export function Login() {
 
   return (
     <Page>
-      <div className="relative h-[220px] overflow-hidden">
-        <Hills className="absolute inset-0 h-full w-full" />
-      </div>
-      <div className="flex flex-col gap-5 p-5">
-        <div>
-          <H1>Project 80</H1>
-          <p className="mt-2 text-[17px] text-muted">
-            A 40-day fitness campaign. Consistency beats the scale.
-          </p>
+      <div className="mx-auto flex w-full flex-1 flex-col justify-center gap-6 p-5">
+        <div className="flex flex-col items-start gap-4 pt-4">
+          <h1>
+            <Logo />
+          </h1>
+          <div>
+            <p className="font-display text-[26px] leading-tight font-bold">40-day fitness campaign</p>
+            <p className="text-[17px] text-muted">Consistency beats the scale</p>
+          </div>
         </div>
         {state?.declined && (
           <Status kind="ok">
@@ -51,10 +52,9 @@ export function Login() {
             onChange={(e) => setUsername(e.target.value)}
             required
           />
-          <Field
+          <PasswordField
             id="password"
             label="Password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -65,13 +65,14 @@ export function Login() {
             Sign in
           </Button>
         </form>
-        <div className="rounded-[20px] bg-lilac p-4">
-          <p className="text-[15px]">
+        {/* About 10% smaller than a full-width card; the text stays readable and the button 48px tall. */}
+        <div className="mx-auto w-[90%] rounded-[18px] bg-lilac p-[14px]">
+          <p className="text-[14px] leading-snug">
             <b>Just looking?</b> Explore a read-only demo with a fictional player.
           </p>
           <Button
             variant="ink"
-            className="mt-3 w-full"
+            className="mt-2.5 w-full text-[16px]"
             busy={demo.isPending}
             onClick={() => demo.mutate({}, { onSuccess: () => void navigate('/') })}
           >
@@ -80,7 +81,7 @@ export function Login() {
         </div>
         <Link
           to="/privacy"
-          className="inline-flex min-h-12 items-center self-start text-[15px] font-semibold text-jacaranda underline"
+          className="inline-flex min-h-12 items-center self-center text-center text-[15px] font-semibold text-jacaranda underline"
         >
           Cookie and data policy
         </Link>

@@ -20,6 +20,23 @@ describe('baseline and past sessions', () => {
     expect(res.body.after).toBe(0)
     const state = await me.get('/api/state').expect(200)
     expect(state.body).toMatchObject({ baselineSaved: true, dayNumber: 21, week: 3 })
+    // Tue 12 Jan is a cardio day at level 1 (no check-ins yet); Thursday's strength B is next.
+    expect(state.body.reminder).toMatchObject({
+      date: '2027-01-12',
+      session: { id: 'w3-cardio', title: 'Cardio' },
+      items: [
+        { label: 'Warm-up walk' },
+        { label: 'Brisk walk', detail: '20 min' },
+        { label: 'Cool-down walk' },
+      ],
+      next: { id: 'w4-strengthB', date: '2027-01-14', summary: 'Six exercises, 2 sets each' },
+    })
+    expect(state.body.reminder.stillOpen.map((s: { id: string }) => s.id)).toEqual([
+      'w3-strengthB',
+      'w3-home',
+      'w3-adventure',
+      'w3-strengthA',
+    ])
   })
 
   it('logs a session on a past date, pays once, and undoes it', async () => {

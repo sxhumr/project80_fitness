@@ -3,7 +3,6 @@ import type { GameState, ProgressData } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useDeleteBody, useGameState, useProgress, useSaveBody } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
-import { TabBar } from '../components/TabBar'
 import { WeightChart } from '../components/WeightChart'
 import { Button, Card, Empty, ErrorState, Field, H1, H2, Loading, Page, Status } from '../components/ui'
 import { formatLong, kg } from '../lib/format'
@@ -12,7 +11,7 @@ export function Progress() {
   const progress = useProgress()
   const state = useGameState()
   return (
-    <Page>
+    <Page nav>
       {progress.isPending || state.isPending ? (
         <Loading />
       ) : progress.isError || state.isError ? (
@@ -20,7 +19,6 @@ export function Progress() {
       ) : (
         <View p={progress.data} s={state.data} />
       )}
-      <TabBar />
     </Page>
   )
 }
@@ -174,10 +172,10 @@ function BodyForm({ today }: { today: string }) {
             </button>
           ))}
         </div>
-        <div className="flex gap-3">
+        {/* Stacked: side by side, iPhone Safari's wide native date control pushed out of the card. */}
+        <div className="flex flex-col gap-3">
           <Field
             id="body-value"
-            className="flex-1"
             label={type === 'weight' ? 'kg' : 'cm'}
             type="number"
             inputMode="decimal"
@@ -189,7 +187,6 @@ function BodyForm({ today }: { today: string }) {
           />
           <Field
             id="body-date"
-            className="flex-1"
             label="Date"
             type="date"
             max={today}

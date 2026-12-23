@@ -25,6 +25,8 @@ import {
   levelForWeek,
   losingTooFast,
   performancesFromLogs,
+  planItems,
+  planSummary,
   potTotal,
   rankFor,
   runSegments,
@@ -51,6 +53,7 @@ import {
   type ScheduledSession,
   type SessionDetail,
   type SessionSummary,
+  type TodayReminder,
   type Week,
   type WeekSummary,
   type XpChange,
@@ -171,6 +174,27 @@ function weekSummary(week: Week, r: GameRecords, now: Now): WeekSummary {
   }
 }
 
+/** Today's quick reminder: what today is, what it involves, and what comes next. */
+function reminder(r: GameRecords, today: DateStr, summaries: SessionSummary[]): TodayReminder {
+  const planFor = (s: SessionSummary) => {
+    const level = levelFor(r, s.week)
+    const volume = volumeFor(level, s.week, r.logs)
+    return { summary: planSummary(s.kind, level, volume), items: planItems(s.kind, level, volume) }
+  }
+  const session = summaries.find((s) => s.date === today) ?? null
+  const plan = session ? planFor(session) : null
+  const next = summaries.find((s) => s.date > today && s.state !== 'done') ?? null
+  const week = weekOf(today)
+  return {
+    date: today,
+    session,
+    summary: plan?.summary ?? null,
+    items: plan?.items ?? [],
+    next: next ? { ...next, summary: planFor(next).summary } : null,
+    stillOpen: week ? summaries.filter((s) => s.week === week && s.date < today && s.state === 'open') : [],
+  }
+}
+
 export function gameState(r: GameRecords, now: Now): GameState {
   const today = now.date
   const events = eventsOf(r)
@@ -221,6 +245,7 @@ export function gameState(r: GameRecords, now: Now): GameState {
     weeks: WEEKS.map((w) => weekSummary(w, r, now)),
     pausedNote,
     walkToday: r.walks.find((w) => w.date === today) ?? null,
+    reminder: reminder(r, today, summaries),
   }
 }
 
