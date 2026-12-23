@@ -1,0 +1,35 @@
+{
+  "name": "@project80/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Project 80 web app: React, Vite and Tailwind, phone first",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "build": "npm run build -w @project80/shared && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@project80/shared": "0.1.0",
+    "@tanstack/react-query": "^5.108.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

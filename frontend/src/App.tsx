@@ -1,0 +1,40 @@
+import { createBrowserRouter } from 'react-router'
+import { RequireAuth } from './auth/RequireAuth'
+import { Adventure } from './screens/Adventure'
+import { Badges } from './screens/Badges'
+import { Baseline } from './screens/Baseline'
+import { Boss } from './screens/Boss'
+import { Campaign } from './screens/Campaign'
+import { CheckIn } from './screens/CheckIn'
+import { Done } from './screens/Done'
+import { HomeWorkout } from './screens/HomeWorkout'
+import { Login } from './screens/Login'
+import { NotFound } from './screens/NotFound'
+import { Progress } from './screens/Progress'
+import { Run } from './screens/Run'
+import { Settings } from './screens/Settings'
+import { Strength } from './screens/Strength'
+import { Today } from './screens/Today'
+
+export const router = createBrowserRouter([
+  { path: '/login', element: <Login /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      { path: '/', element: <Today /> },
+      { path: '/baseline', element: <Baseline /> },
+      { path: '/run/:id', element: <Run /> },
+      { path: '/strength/:id', element: <Strength /> },
+      { path: '/home/:id', element: <HomeWorkout /> },
+      { path: '/adventure/:id', element: <Adventure /> },
+      { path: '/boss/:week', element: <Boss /> },
+      { path: '/done/:id', element: <Done /> },
+      { path: '/campaign', element: <Campaign /> },
+      { path: '/badges', element: <Badges /> },
+      { path: '/check-in/:week', element: <CheckIn /> },
+      { path: '/progress', element: <Progress /> },
+      { path: '/settings', element: <Settings /> },
+    ],
+  },
+  { path: '*', element: <NotFound /> },
+])

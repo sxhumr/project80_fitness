@@ -1,0 +1,55 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #1f1645;
+  --color-jacaranda: #5b3fb8;
+  --color-jacaranda-deep: #432b94;
+  --color-lilac: #ece7fa;
+  --color-gold: #ffc233;
+  --color-ember: #b5330f;
+  --color-muted: #5f5880;
+  --color-line: #e2dcf3;
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow', sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-lilac font-sans text-[16px] text-ink antialiased;
+  }
+  /* A visible focus ring for keyboard users on every interactive element. */
+  :focus-visible {
+    outline: 3px solid var(--color-jacaranda);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  .on-dark :focus-visible {
+    outline-color: var(--color-gold);
+  }
+  /* Ember is too dark to read on ink, so errors on dark screens use the design's coral. */
+  .on-dark .text-ember {
+    color: #ff9a76;
+  }
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,129 @@
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type {
+  Backup,
+  BadgesData,
+  BaselineRequest,
+  BossAttempt,
+  BossDetail,
+  BossResult,
+  CheckInPreview,
+  CheckInRequest,
+  CheckInResponse,
+  GameState,
+  LogSessionRequest,
+  Me,
+  ProgressData,
+  RestoreResult,
+  SessionDetail,
+  Settings,
+  Week,
+  XpChange,
+} from '@project80/shared'
+import { ApiError, api } from './client'
+
+export const keys = {
+  me: ['me'] as const,
+  state: ['state'] as const,
+  session: (id: string) => ['session', id] as const,
+  boss: (week: Week) => ['boss', week] as const,
+  checkIn: (week: Week) => ['check-in', week] as const,
+  progress: ['progress'] as const,
+  badges: ['badges'] as const,
+  settings: ['settings'] as const,
+}
+
+/** After any write the server recalculates XP, rank and badges, so every game view is refetched. */
+const refreshGame = (qc: QueryClient) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+
+export function useMe() {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: async () => {
+      try {
+        return await api<Me>('/auth/me')
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return null
+        throw err
+      }
+    },
+    staleTime: Infinity,
+  })
+}
+
+function useSignIn(path: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: object) => api<Me>(path, 'POST', body),
+    onSuccess: (me) => {
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+      qc.setQueryData(keys.me, me)
+    },
+  })
+}
+export const useLogin = () => useSignIn('/auth/login')
+export const useStartDemo = () => useSignIn('/auth/demo')
+
+export function useLogout() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<undefined>('/auth/logout', 'POST', {}),
+    onSettled: () => {
+      qc.clear()
+      qc.setQueryData(keys.me, null)
+    },
+  })
+}
+
+export const useGameState = () => useQuery({ queryKey: keys.state, queryFn: () => api<GameState>('/state') })
+export const useSession = (id: string) =>
+  useQuery({ queryKey: keys.session(id), queryFn: () => api<SessionDetail>(`/sessions/${id}`) })
+export const useBoss = (week: Week) =>
+  useQuery({ queryKey: keys.boss(week), queryFn: () => api<BossDetail>(`/bosses/${week}`) })
+export const useCheckIn = (week: Week) =>
+  useQuery({ queryKey: keys.checkIn(week), queryFn: () => api<CheckInPreview>(`/check-ins/${week}`) })
+export const useProgress = () =>
+  useQuery({ queryKey: keys.progress, queryFn: () => api<ProgressData>('/progress') })
+export const useBadges = () => useQuery({ queryKey: keys.badges, queryFn: () => api<BadgesData>('/badges') })
+export const useSettings = () =>
+  useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>('/settings') })
+
+/** A write that refreshes every game view when it succeeds. */
+function useGameMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => refreshGame(qc) })
+}
+
+export const useLogSession = (id: string) =>
+  useGameMutation((body: LogSessionRequest) => api<XpChange>(`/sessions/${id}/log`, 'PUT', body))
+export const useUndoLog = () =>
+  useGameMutation((id: string) => api<XpChange>(`/sessions/${id}/log`, 'DELETE'))
+export const useSaveBaseline = () =>
+  useGameMutation((body: BaselineRequest) => api<XpChange>('/baseline', 'PUT', body))
+export const useSaveBody = () =>
+  useGameMutation((v: { type: 'weight' | 'waist'; date: string; value: number }) =>
+    api<XpChange>(`/body/${v.type}/${v.date}`, 'PUT', { value: v.value }),
+  )
+export const useDeleteBody = () =>
+  useGameMutation((v: { type: 'weight' | 'waist'; date: string }) =>
+    api<XpChange>(`/body/${v.type}/${v.date}`, 'DELETE'),
+  )
+export const useSaveWalk = () =>
+  useGameMutation((v: { date: string; minutes: number }) =>
+    api<XpChange>(`/walks/${v.date}`, 'PUT', { minutes: v.minutes }),
+  )
+export const useDeleteWalk = () =>
+  useGameMutation((date: string) => api<XpChange>(`/walks/${date}`, 'DELETE'))
+export const useFightBoss = (week: Week) =>
+  useGameMutation((v: { date: string; attempt: BossAttempt }) =>
+    api<BossResult>(`/bosses/${week}`, 'POST', v),
+  )
+export const useUndoBoss = (week: Week) => useGameMutation(() => api<XpChange>(`/bosses/${week}`, 'DELETE'))
+export const useSubmitCheckIn = (week: Week) =>
+  useGameMutation((body: CheckInRequest) => api<CheckInResponse>(`/check-ins/${week}`, 'POST', body))
+export const useUndoCheckIn = (week: Week) =>
+  useGameMutation(() => api<XpChange>(`/check-ins/${week}`, 'DELETE'))
+export const useSaveSettings = () =>
+  useGameMutation((body: Settings) => api<Settings>('/settings', 'PUT', body))
+export const useRestore = () =>
+  useGameMutation((backup: unknown) => api<RestoreResult>('/restore', 'POST', backup))
+export const fetchBackup = () => api<Backup>('/backup')
