@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, lint, types, tests, builds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      # Builds shared first: the backend and frontend consume its compiled output, as they do on Vercel.
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # The committed migrations must match the schema, or a deploy would run stale SQL.
+      - name: Migrations are up to date
+        run: |
+          npm run db:generate -w @project80/backend
+          git diff --exit-code -- backend/drizzle
