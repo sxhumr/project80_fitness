@@ -30,6 +30,8 @@ export interface SessionDetails {
   rounds?: number
   /** Adventure day: what the player did. */
   activity?: string
+  /** Set when the log came from a health import: the import entry's id, so a repeat import is recognised. */
+  healthId?: string
 }
 
 export type LoggedSession = SessionLog & { details?: SessionDetails }

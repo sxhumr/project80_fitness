@@ -12,6 +12,10 @@ import type {
   ConsentRequest,
   ConsentResponse,
   GameState,
+  ImportApplyRequest,
+  ImportPreview,
+  ImportRequest,
+  ImportResult,
   LogSessionRequest,
   Me,
   ProgressData,
@@ -147,3 +151,9 @@ export const useSaveSettings = () =>
 export const useRestore = () =>
   useGameMutation((backup: unknown) => api<RestoreResult>('/restore', 'POST', backup))
 export const fetchBackup = () => api<Backup>('/backup')
+
+/** Asks the server what an import would do. It writes nothing, so it does not refresh the game views. */
+export const useImportPreview = () =>
+  useMutation({ mutationFn: (body: ImportRequest) => api<ImportPreview>('/import/preview', 'POST', body) })
+export const useImportApply = () =>
+  useGameMutation((body: ImportApplyRequest) => api<ImportResult>('/import/apply', 'POST', body))

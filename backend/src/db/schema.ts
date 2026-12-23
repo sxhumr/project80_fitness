@@ -117,6 +117,10 @@ export const bodyEntries = sqliteTable(
     type: text('type', { enum: ['weight', 'waist'] }).notNull(),
     date: text('date').notNull(),
     value: real('value').notNull(),
+    /** 'health' when it came from a health import, so a later import may update it without asking. */
+    source: text('source', { enum: ['manual', 'health'] })
+      .notNull()
+      .default('manual'),
   },
   (t) => [primaryKey({ columns: [t.accountId, t.type, t.date] })],
 )
@@ -150,3 +154,17 @@ export const consents = sqliteTable('consents', {
   policyVersion: text('policy_version').notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }).notNull(),
 })
+
+/** Daily steps and sleep from a health import. Shown on Progress only: they never affect XP. */
+export const healthDays = sqliteTable(
+  'health_days',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    steps: integer('steps'),
+    sleepMinutes: integer('sleep_minutes'),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.date] })],
+)

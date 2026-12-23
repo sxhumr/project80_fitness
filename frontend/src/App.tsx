@@ -8,6 +8,7 @@ import { Campaign } from './screens/Campaign'
 import { CheckIn } from './screens/CheckIn'
 import { Done } from './screens/Done'
 import { HomeWorkout } from './screens/HomeWorkout'
+import { Import } from './screens/Import'
 import { Login } from './screens/Login'
 import { NotFound } from './screens/NotFound'
 import { Privacy } from './screens/Privacy'
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
       { path: '/check-in/:week', element: <CheckIn /> },
       { path: '/progress', element: <Progress /> },
       { path: '/settings', element: <Settings /> },
+      { path: '/import', element: <Import /> },
     ],
   },
   { path: '*', element: <NotFound /> },

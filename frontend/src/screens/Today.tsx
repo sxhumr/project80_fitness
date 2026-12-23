@@ -170,6 +170,9 @@ function TodayView({ s }: { s: GameState }) {
           </ButtonLink>
         )}
         {s.week && <BonusWalk s={s} />}
+        <ButtonLink to="/import" variant="ghost">
+          Import health data
+        </ButtonLink>
       </div>
     </>
   )

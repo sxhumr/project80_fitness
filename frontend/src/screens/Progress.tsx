@@ -138,6 +138,7 @@ function View({ p, s }: { p: ProgressData; s: GameState }) {
           </ul>
         )}
       </section>
+      <HealthDays p={p} />
       <RecentEntries p={p} />
     </div>
   )
@@ -241,6 +242,39 @@ function RecentEntries({ p }: { p: ProgressData }) {
         ))}
       </ul>
       {remove.error && <Status kind="error">{errorMessage(remove.error)}</Status>}
+    </section>
+  )
+}
+
+/** Steps and sleep from a health import: for interest only, they never earn XP. */
+function HealthDays({ p }: { p: ProgressData }) {
+  const days = p.healthDays.slice(-7).reverse()
+  if (days.length === 0) return null
+  return (
+    <section>
+      <H2>Steps and sleep</H2>
+      <p className="text-[14px] text-muted">
+        From your health import. For interest only: they don't earn XP.
+      </p>
+      <ul className="mt-2 flex flex-col">
+        {days.map((d) => (
+          <li
+            key={d.date}
+            className="flex min-h-12 items-center justify-between gap-2 border-b border-line text-[15px]"
+          >
+            <span>{formatLong(d.date)}</span>
+            <span className="text-right">
+              {d.steps !== null && <span>{d.steps.toLocaleString('en-GB')} steps</span>}
+              {d.steps !== null && d.sleepMinutes !== null && <span className="text-muted"> · </span>}
+              {d.sleepMinutes !== null && (
+                <span>
+                  {Math.floor(d.sleepMinutes / 60)} h {d.sleepMinutes % 60} min sleep
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

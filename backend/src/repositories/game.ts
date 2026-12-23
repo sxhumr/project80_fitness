@@ -5,6 +5,7 @@ import type {
   BodyEntry,
   BonusWalk,
   CheckIn,
+  HealthDay,
   LoggedSession,
   Performance,
   Settings,
@@ -16,6 +17,7 @@ import {
   bonusWalks,
   bossWins,
   checkIns,
+  healthDays,
   performances,
   sessionLogs,
   settings,
@@ -34,8 +36,9 @@ export interface GameRecords {
   walks: BonusWalk[]
   performances: Performance[]
   bossWins: StoredBossWin[]
-  body: BodyEntry[]
+  body: (BodyEntry & { source: 'manual' | 'health' })[]
   checkIns: CheckIn[]
+  healthDays: HealthDay[]
 }
 
 type Write = BatchItem<'sqlite'>
@@ -51,7 +54,7 @@ export function gameRepository(db: Db, accountId: number) {
 
   return {
     async load(): Promise<GameRecords> {
-      const [s, logs, walks, perfs, wins, body, ins] = await db.batch([
+      const [s, logs, walks, perfs, wins, body, ins, days] = await db.batch([
         db.select().from(settings).where(eq(settings.accountId, accountId)),
         db.select().from(sessionLogs).where(mine(sessionLogs)),
         db.select().from(bonusWalks).where(mine(bonusWalks)),
@@ -59,6 +62,7 @@ export function gameRepository(db: Db, accountId: number) {
         db.select().from(bossWins).where(mine(bossWins)),
         db.select().from(bodyEntries).where(mine(bodyEntries)),
         db.select().from(checkIns).where(mine(checkIns)),
+        db.select().from(healthDays).where(mine(healthDays)),
       ])
       const row = s[0]
       return {
@@ -92,13 +96,22 @@ export function gameRepository(db: Db, accountId: number) {
           metric: undefinedIfNull(w.metric),
           date: w.date,
         })),
-        body: body.map((b) => ({ id: `${b.type}-${b.date}`, type: b.type, date: b.date, value: b.value })),
+        body: body.map((b) => ({
+          id: `${b.type}-${b.date}`,
+          type: b.type,
+          date: b.date,
+          value: b.value,
+          source: b.source,
+        })),
         checkIns: ins.map((c) => ({
           week: c.week as Week,
           feel: c.feel,
           result: c.result,
           submittedOn: c.submittedOn,
         })),
+        healthDays: days
+          .map((d) => ({ date: d.date, steps: d.steps, sleepMinutes: d.sleepMinutes }))
+          .sort((a, b) => a.date.localeCompare(b.date)),
       }
     },
 
@@ -147,11 +160,11 @@ export function gameRepository(db: Db, accountId: number) {
         )
     },
 
-    putWalk(date: string, minutes: number): Write {
+    putWalk(date: string, minutes: number, source: 'manual' | 'health' = 'manual'): Write {
       return db
         .insert(bonusWalks)
-        .values({ accountId, date, minutes, source: 'manual' })
-        .onConflictDoUpdate({ target: [bonusWalks.accountId, bonusWalks.date], set: { minutes } })
+        .values({ accountId, date, minutes, source })
+        .onConflictDoUpdate({ target: [bonusWalks.accountId, bonusWalks.date], set: { minutes, source } })
     },
 
     deleteWalk(date: string): Write {
@@ -186,14 +199,27 @@ export function gameRepository(db: Db, accountId: number) {
       return db.delete(bossWins).where(and(mine(bossWins), eq(bossWins.week, week)))
     },
 
-    putBody(type: BodyEntry['type'], date: string, value: number): Write {
+    putBody(
+      type: BodyEntry['type'],
+      date: string,
+      value: number,
+      source: 'manual' | 'health' = 'manual',
+    ): Write {
       return db
         .insert(bodyEntries)
-        .values({ accountId, type, date, value })
+        .values({ accountId, type, date, value, source })
         .onConflictDoUpdate({
           target: [bodyEntries.accountId, bodyEntries.type, bodyEntries.date],
-          set: { value },
+          set: { value, source },
         })
+    },
+
+    /** Sets one of a day's health figures, keeping the other. */
+    putHealthDay(date: string, field: 'steps' | 'sleepMinutes', value: number): Write {
+      return db
+        .insert(healthDays)
+        .values({ accountId, date, [field]: value })
+        .onConflictDoUpdate({ target: [healthDays.accountId, healthDays.date], set: { [field]: value } })
     },
 
     deleteBody(type: BodyEntry['type'], date: string): Write {
@@ -226,6 +252,7 @@ export function gameRepository(db: Db, accountId: number) {
         db.delete(bossWins).where(mine(bossWins)),
         db.delete(bodyEntries).where(mine(bodyEntries)),
         db.delete(checkIns).where(mine(checkIns)),
+        db.delete(healthDays).where(mine(healthDays)),
       ]
     },
   }

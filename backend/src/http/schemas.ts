@@ -11,6 +11,8 @@ import {
   type BossAttempt,
   type CheckInRequest,
   type ConsentRequest,
+  type ImportApplyRequest,
+  type ImportRequest,
   type LogSessionRequest,
   type Settings,
   type Week,
@@ -144,6 +146,7 @@ export const backupSchema = z.strictObject({
           date: dateStr,
           type: z.enum(['weight', 'waist']),
           value: z.number(),
+          source: z.enum(['manual', 'health']).optional(),
         }),
       )
       .max(500),
@@ -157,5 +160,92 @@ export const backupSchema = z.strictObject({
         }),
       )
       .max(6),
+    healthDays: z
+      .array(
+        z.strictObject({
+          date: dateStr,
+          steps: z.number().int().min(0).max(200_000).nullable(),
+          sleepMinutes: z.number().int().min(0).max(1440).nullable(),
+        }),
+      )
+      .max(500)
+      .optional(),
   }),
 }) satisfies z.ZodType<Backup>
+
+// Health import: the browser sends only normalised entries, never the export itself. Each is validated again
+// here, with limits well above what one person's 40 days can produce.
+const entryId = z.string().regex(/^[0-9a-f]{16}$/, 'Invalid entry id')
+const isoWithOffset = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/,
+    'Use an ISO 8601 time with an offset',
+  )
+const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
+const sourceName = z.string().trim().min(1).max(80)
+
+const healthEntrySchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('weight'),
+    id: entryId,
+    date: dateStr,
+    time: timeOfDay,
+    kg: weight,
+    source: sourceName,
+  }),
+  z.strictObject({
+    kind: z.literal('waist'),
+    id: entryId,
+    date: dateStr,
+    time: timeOfDay,
+    cm: waist,
+    source: sourceName,
+  }),
+  z.strictObject({
+    kind: z.literal('steps'),
+    id: entryId,
+    date: dateStr,
+    steps: z.number().int().min(0).max(200_000),
+  }),
+  z.strictObject({
+    kind: z.literal('sleep'),
+    id: entryId,
+    date: dateStr,
+    minutes: z.number().min(0).max(1440),
+  }),
+  z.strictObject({
+    kind: z.literal('workout'),
+    id: entryId,
+    date: dateStr,
+    activity: z.enum(['running', 'walking', 'hiking', 'cycling', 'strength', 'other']),
+    rawActivity: z.string().trim().min(1).max(80),
+    start: isoWithOffset,
+    end: isoWithOffset,
+    minutes: z.number().min(0).max(1440),
+    km: z.number().min(0).max(500).nullable(),
+    source: sourceName,
+  }),
+])
+
+const importTarget = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('session'), sessionId: z.string().regex(/^w[1-6]-[a-zA-Z]+$/) }),
+  z.strictObject({ type: z.literal('walk'), date: dateStr }),
+  z.strictObject({ type: z.literal('weight'), date: dateStr }),
+  z.strictObject({ type: z.literal('waist'), date: dateStr }),
+  z.strictObject({ type: z.literal('steps'), date: dateStr }),
+  z.strictObject({ type: z.literal('sleep'), date: dateStr }),
+])
+
+export const importRequestSchema = z.strictObject({
+  provider: z.enum(['apple', 'samsung', 'google']),
+  entries: z.array(healthEntrySchema).max(3000),
+}) satisfies z.ZodType<ImportRequest>
+
+export const importApplySchema = importRequestSchema.extend({
+  decisions: z
+    .array(
+      z.strictObject({ id: entryId, target: importTarget.optional(), overwrite: z.boolean().optional() }),
+    )
+    .max(3000),
+}) satisfies z.ZodType<ImportApplyRequest>
