@@ -198,3 +198,24 @@ describe('badges', () => {
     expect(byId(badges({ logs, ...none }))['iron-will'].progress).toEqual({ current: 11, target: 20 })
   })
 })
+
+describe('plan lines for the Today reminder', () => {
+  it('lists exercises with sets, the circuit by rounds, and the run by intervals', async () => {
+    const { planItems, planSummary } = await import('./weeks.js')
+    expect(planItems('strengthB', 4, { sets: 3, rounds: 3 })[0]).toEqual({
+      label: 'Goblet squats',
+      detail: '3 × 10–12',
+    })
+    expect(planItems('strengthB', 4, { sets: 3, rounds: 3 }).at(-1)).toEqual({
+      label: 'Planks',
+      detail: '3 × hold',
+    })
+    expect(planItems('home', 1, { sets: 2, rounds: 2 })).toHaveLength(5)
+    expect(planItems('cardio', 3, { sets: 2, rounds: 2 })).toEqual([
+      { label: 'Warm-up walk', detail: '5 min' },
+      { label: '2 min jog, 2 min walk', detail: '× 7' },
+      { label: 'Cool-down walk', detail: '5 min' },
+    ])
+    expect(planSummary('home', 4, { sets: 3, rounds: 3 })).toBe('Five-move circuit, 3 rounds')
+  })
+})

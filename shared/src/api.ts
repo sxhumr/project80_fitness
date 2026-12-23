@@ -19,7 +19,7 @@ import type {
   Week,
   XpEvent,
 } from './types.js'
-import type { Level, RunSegment } from './weeks.js'
+import type { Level, PlanItem, RunSegment } from './weeks.js'
 import type { ConsentDecision } from './policy.js'
 import type { WeeklyAverage } from './weight.js'
 
@@ -108,6 +108,20 @@ export interface GameState {
   weeks: WeekSummary[]
   pausedNote: string | null
   walkToday: BonusWalk | null
+  /** The quick reminder on Today. */
+  reminder: TodayReminder
+}
+
+export interface TodayReminder {
+  date: DateStr
+  /** Today's own session, if today has one. */
+  session: SessionSummary | null
+  summary: string | null
+  items: PlanItem[]
+  /** The next session after today that is not done yet. */
+  next: (SessionSummary & { summary: string }) | null
+  /** Sessions from earlier this week that are still open, to catch up on. */
+  stillOpen: SessionSummary[]
 }
 
 export interface SessionDetail {
