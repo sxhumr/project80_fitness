@@ -16,7 +16,7 @@
     "build:shared": "npm run build -w shared",
     "dev": "npm run build:shared && node scripts/dev.mjs",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces",
-    "lint": "eslint .",
+    "lint": "npm run build:shared && eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run build:shared && npm test --workspaces",
