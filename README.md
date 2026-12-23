@@ -32,18 +32,18 @@ The screenshots come from the read-only demo, a fictional player frozen on day 2
 
 ## Try it
 
-Sign in as the owner, or press **Try the demo** on the sign-in screen. No public deployment exists yet; see [Deploy to Vercel](#deploy-to-vercel).
+Open **[project80-nine.vercel.app](https://project80-nine.vercel.app)** and press **Try the demo** on the sign-in screen. The demo is read-only: you can look at everything, and the server refuses every change.
 
 ## Status
 
-| Area                                                                                                                                  | State                          |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Milestone 1: baseline, today screen, logging (past dates and undo), strength log, weight, backup and restore                          | Done                           |
-| Milestone 2: run timer, home circuit, adventure form, XP and rank-up screens, campaign map, badges, bosses, check-in, progress charts | Done                           |
-| Login, read-only demo, Vercel and Turso setup                                                                                         | Done, deployment not yet tried |
-| Offline support and installing as an app                                                                                              | Planned                        |
-| Apple Health import                                                                                                                   | Planned                        |
-| Partner accounts: verification, "too sore" decisions, challenges                                                                      | Planned                        |
+| Area                                                                                                                                  | State                |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Milestone 1: baseline, today screen, logging (past dates and undo), strength log, weight, backup and restore                          | Done                 |
+| Milestone 2: run timer, home circuit, adventure form, XP and rank-up screens, campaign map, badges, bosses, check-in, progress charts | Done                 |
+| Login, read-only demo, Vercel and Turso setup                                                                                         | Done, live on Vercel |
+| Offline support and installing as an app                                                                                              | Planned              |
+| Apple Health import                                                                                                                   | Planned              |
+| Partner accounts: verification, "too sore" decisions, challenges                                                                      | Planned              |
 
 ## Tech stack
 
@@ -109,7 +109,7 @@ npm test        # tests only
 
 ## Deploy to Vercel
 
-Two Vercel projects deploy from this one repository, with a Turso database behind them. This has not been deployed yet, so treat these steps as a checklist to verify.
+Two Vercel projects deploy from this one repository, with a Turso database behind them: [`project80-nine.vercel.app`](https://project80-nine.vercel.app) for the app and `project80-api.vercel.app` for the API, both in Frankfurt (`fra1`, next to the database).
 
 1. **Database.** Create a Turso database and a token: `turso db create project80`, `turso db show project80 --url`, `turso db tokens create project80`.
 2. **Schema, owner and demo.** From your machine, point the backend at Turso and run the commands once:
@@ -121,14 +121,15 @@ Two Vercel projects deploy from this one repository, with a Turso database behin
 3. **Backend project.**
    - Import the repository with **Root Directory** `backend`, and keep "Include files outside the root directory" on, so `shared/` is built.
    - Set `NODE_ENV=production`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN` and `TRUST_PROXY=true`.
-   - `backend/vercel.json` builds the app and sends every path to the Express function in `api/index.js`.
+   - `backend/vercel.json` builds the app, runs it in `fra1` and sends every path to the Express function in `api/index.js`.
+   - Both `vercel.json` files install from the repository root with `npm ci --include=dev`. Installing inside the project folder alone would miss the root's TypeScript, and `NODE_ENV=production` would skip the build tools.
 4. **Frontend project.**
    - Import the repository again, with **Root Directory** `frontend`.
-   - In `frontend/vercel.json`, replace `https://backend.invalid` with the backend project's URL. It is a placeholder that can never resolve, so a forgotten step fails closed.
+   - `frontend/vercel.json` sends `/api/*` to the backend project's URL. For your own deployment, change that URL; the session cookie then stays on the app's domain.
    - The other rewrite serves `index.html` for every route, so direct links and refreshes work.
 5. **Check.** `https://<frontend>/api/health` should answer `{"ok":true}`, then sign in.
 
-Run `npm run db:migrate` again whenever `backend/drizzle/` gains a migration. The app never migrates on its own. Secrets go in Vercel's environment settings only: the frontend has no `VITE_` variables, so nothing secret can reach the browser.
+With the GitHub repository connected, every push to `main` redeploys both projects. Run `npm run db:migrate` again whenever `backend/drizzle/` gains a migration. The app never migrates on its own. Secrets go in Vercel's environment settings only: the frontend has no `VITE_` variables, so nothing secret can reach the browser.
 
 ## Key decisions
 
@@ -154,7 +155,6 @@ The owner's measurements live only in the database. The repository holds no pers
 - Offline support, installing as an app (PWA)
 - Apple Health import, parsed on the phone with a preview before saving
 - Partner accounts: verify sessions, decide "too sore" penalties, set challenges
-- First deployment to Vercel and Turso
 
 ## Licence
 
