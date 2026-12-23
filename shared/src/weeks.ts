@@ -1,0 +1,82 @@
+import { END, RUNS, SCHEDULE, START, addDays } from './plan.js'
+import type { CheckIn, DateStr, SessionLog, Week } from './types.js'
+
+export const WEEKS: readonly Week[] = [1, 2, 3, 4, 5, 6]
+
+export const WEEK_INFO: Record<Week, { name: string; effort: string }> = {
+  1: { name: 'The Reawakening', effort: '5/10' },
+  2: { name: 'Building Momentum', effort: '5–6/10' },
+  3: { name: 'Conditioning Phase', effort: '6/10' },
+  4: { name: 'The Challenge', effort: '6–7/10' },
+  5: { name: 'The Breakthrough', effort: '7/10' },
+  6: { name: 'Final Boss', effort: 'Controlled' },
+}
+
+/** First and last day of a campaign week. Week 6 is short: it ends with the campaign. */
+export function weekRange(week: Week): { start: DateStr; end: DateStr } {
+  const start = addDays(START, (week - 1) * 7)
+  const end = addDays(start, 6)
+  return { start, end: end > END ? END : end }
+}
+
+export function sessionsInWeek(week: Week) {
+  return SCHEDULE.filter((s) => s.week === week)
+}
+
+export type Level = 1 | 2 | 3 | 4 | 5 | 6
+
+/** Sets per strength exercise and rounds of the home circuit. The changes by level are an assumption. */
+export const LEVEL_VOLUME: Record<Level, { sets: number; rounds: number }> = {
+  1: { sets: 2, rounds: 2 },
+  2: { sets: 2, rounds: 2 },
+  3: { sets: 2, rounds: 2 },
+  4: { sets: 3, rounds: 3 },
+  5: { sets: 3, rounds: 3 },
+  6: { sets: 2, rounds: 2 },
+}
+
+/**
+ * Training level for a week. It starts at 1 and rises only when an earlier check-in said "advance",
+ * so it can lag behind the calendar week. Repeating or pausing keeps it where it is.
+ */
+export function levelForWeek(week: Week, checkIns: Pick<CheckIn, 'week' | 'result'>[]): Level {
+  const advances = checkIns.filter((c) => c.week < week && c.result === 'advance').length
+  return Math.min(1 + advances, 6) as Level
+}
+
+export type RunSegmentKind = 'warmup' | 'jog' | 'walk' | 'cooldown'
+export interface RunSegment {
+  kind: RunSegmentKind
+  minutes: number
+  round: number
+}
+
+/** The run for a training level: 5 min warm-up, the intervals, then 5 min cool-down. */
+export function runSegments(level: Level): RunSegment[] {
+  const plan = RUNS[level]
+  const segments: RunSegment[] = [{ kind: 'warmup', minutes: 5, round: 0 }]
+  for (let round = 1; round <= plan.rounds; round++) {
+    if (plan.jog > 0) segments.push({ kind: 'jog', minutes: plan.jog, round })
+    if (plan.walk > 0) segments.push({ kind: 'walk', minutes: plan.walk, round })
+  }
+  segments.push({ kind: 'cooldown', minutes: 5, round: 0 })
+  return segments
+}
+
+export function describeRun(level: Level): string {
+  const plan = RUNS[level]
+  if (level === 1) return `${plan.walk} min brisk walk`
+  if (level === 6) return '20 to 25 min continuous easy run, if ready'
+  return `${plan.jog} min jog, ${plan.walk} min walk × ${plan.rounds}`
+}
+
+/** Sets and rounds for a week. A "too sore" answer at the last check-in drops both to two. */
+export function volumeFor(level: Level, week: Week, logs: SessionLog[]): { sets: number; rounds: number } {
+  const base = LEVEL_VOLUME[level]
+  const sore =
+    week > 1 &&
+    sessionsInWeek((week - 1) as Week).some((s) =>
+      logs.some((l) => l.id === s.id && l.status === 'missed' && l.reason === 'sore'),
+    )
+  return sore ? { sets: Math.min(base.sets, 2), rounds: Math.min(base.rounds, 2) } : base
+}

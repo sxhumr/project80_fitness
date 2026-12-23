@@ -1,0 +1,233 @@
+/**
+ * Request and response shapes of the REST API. The backend validates requests with Zod schemas
+ * that are checked against these types at compile time; the frontend only ever sees these types.
+ */
+import type { BadgeStatus } from './badges.js'
+import type { Baseline, Boss } from './bosses.js'
+import type { LoggedSession, SessionDetails, WeightAdvice } from './sessions.js'
+import type {
+  BodyEntry,
+  BonusWalk,
+  CheckIn,
+  CheckInResult,
+  DateStr,
+  Feel,
+  MissReason,
+  Performance,
+  ScheduledSession,
+  SetEntry,
+  Week,
+  XpEvent,
+} from './types.js'
+import type { Level, RunSegment } from './weeks.js'
+import type { WeeklyAverage } from './weight.js'
+
+export type Role = 'owner' | 'demo'
+
+export interface Me {
+  username: string
+  role: Role
+  readOnly: boolean
+}
+
+export interface ApiError {
+  error: { code: string; message: string; issues?: { path: string; message: string }[] }
+}
+
+export interface RankInfo {
+  name: string
+  xp: number
+  next: { name: string; xp: number } | null
+  toNext: number
+  /** 0 to 1, progress from this rank to the next. */
+  progress: number
+}
+
+export type SessionState = 'done' | 'missed' | 'open' | 'upcoming'
+
+export interface SessionSummary extends ScheduledSession {
+  title: string
+  xp: number
+  state: SessionState
+  log: LoggedSession | null
+}
+
+export interface DayCell {
+  date: DateStr
+  weekday: string
+  session: SessionSummary | null
+  isToday: boolean
+}
+
+export interface WeekSummary {
+  week: Week
+  name: string
+  effort: string
+  start: DateStr
+  end: DateStr
+  level: Level
+  status: 'done' | 'current' | 'ahead'
+  sessions: SessionSummary[]
+  doneCount: number
+  checkIn: CheckIn | null
+  checkInOpen: boolean
+  boss: Boss & { won: boolean }
+}
+
+export interface GameState {
+  today: DateStr
+  dayNumber: number
+  /** Null before the campaign starts or after it ends. */
+  week: Week | null
+  level: Level
+  xp: number
+  rank: RankInfo
+  totalSessions: number
+  doneSessions: number
+  pot: number
+  baselineSaved: boolean
+  mission: SessionSummary | null
+  /** True when today has no session of its own, so the mission is the next one. */
+  restDay: boolean
+  days: DayCell[]
+  weeks: WeekSummary[]
+  pausedNote: string | null
+  walkToday: BonusWalk | null
+}
+
+export interface SessionDetail {
+  session: SessionSummary
+  level: Level
+  sets: number
+  rounds: number
+  run: { description: string; segments: RunSegment[]; totalMinutes: number } | null
+  exercises: { name: string; advice: WeightAdvice }[]
+  adjustment: string | null
+  /** The days this session may be logged on: its own week, up to today. */
+  allowedDates: { min: DateStr; max: DateStr } | null
+}
+
+export interface XpChange {
+  before: number
+  after: number
+  gained: XpEvent[]
+  lost: XpEvent[]
+  rankBefore: string
+  rankAfter: string
+  rankUp: boolean
+}
+
+export interface LogSessionRequest {
+  status: 'done'
+  date: DateStr
+  sets?: SetEntry[]
+  minutes?: number
+  km?: number
+  note?: string
+  details?: SessionDetails
+}
+
+export interface BaselineRequest extends Baseline {
+  date: DateStr
+}
+
+export interface BodyEntryRequest {
+  value: number
+}
+
+export interface WalkRequest {
+  minutes: number
+}
+
+export interface BossDetail {
+  boss: Boss
+  safety: string
+  won: boolean
+  record: number | null
+  available: boolean
+  allowedDates: { min: DateStr; max: DateStr } | null
+}
+
+export interface BossResult {
+  won: boolean
+  message: string
+  xp: XpChange
+}
+
+export interface CheckInPreview {
+  week: Week
+  name: string
+  open: boolean
+  opensOn: DateStr
+  submitted: CheckIn | null
+  doneCount: number
+  xpEarned: number
+  weightAverage: number | null
+  weightChange: number | null
+  unfinished: SessionSummary[]
+}
+
+export interface CheckInRequest {
+  feel: Feel
+  reasons: Record<string, MissReason>
+}
+
+export interface CheckInResponse {
+  result: CheckInResult
+  title: string
+  why: string
+  pot: number
+  xp: XpChange
+}
+
+export interface RecordRow {
+  metric: string
+  label: string
+  first: string
+  best: string
+  improved: boolean
+}
+
+export interface ProgressData {
+  targetWeight: number | null
+  baseline: (Baseline & { date: DateStr }) | null
+  weights: BodyEntry[]
+  waists: BodyEntry[]
+  weeklyWeights: WeeklyAverage[]
+  weeklyWaists: WeeklyAverage[]
+  forecast: number | null
+  tooFast: boolean
+  records: RecordRow[]
+  doneSessions: number
+  totalSessions: number
+  pot: number
+  xpByWeek: { week: Week; xp: number }[]
+}
+
+export interface BadgesData {
+  badges: BadgeStatus[]
+}
+
+export interface Settings {
+  targetWeight: number | null
+  timeZone: string
+}
+
+export interface Backup {
+  app: 'project80'
+  version: 1
+  exportedAt: string
+  data: {
+    settings: Settings
+    logs: LoggedSession[]
+    walks: BonusWalk[]
+    performances: Performance[]
+    bossWins: { week: Week; metric?: string; date: DateStr }[]
+    body: BodyEntry[]
+    checkIns: CheckIn[]
+  }
+}
+
+export interface RestoreResult {
+  restored: Record<keyof Backup['data'], number>
+}
