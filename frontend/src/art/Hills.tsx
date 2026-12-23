@@ -1,7 +1,14 @@
 /** The jacaranda hills with the campaign flag, from the Project 80 design. Decorative only. */
-export function Hills({ className = '' }: { className?: string }) {
+export function Hills({
+  className = '',
+  align = 'xMidYMax slice',
+}: {
+  className?: string
+  /** How the 390 × 304 artwork fills a different shape; "xMidYMid slice" crops evenly top and bottom. */
+  align?: string
+}) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 390 304" preserveAspectRatio="xMidYMax slice" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 390 304" preserveAspectRatio={align} className={className}>
       <defs>
         <linearGradient id="p80-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#FF9A76" />
