@@ -1,0 +1,61 @@
+# Architecture
+
+## Layout
+
+```
+shared/     Pure TypeScript: the game rules from the build brief, plus API types. Compiled to dist/.
+  src/plan.ts       Campaign dates, schedule (29 sessions), runs, exercises       (brief section 5, as written)
+  src/engine.ts     XP, ranks, records, week completion, check-in result, pot     (brief section 5, as written)
+  src/weeks.ts      Week names and ranges, training levels, volume, run segments
+  src/sessions.ts   Labels, records derived from logs, "add weight" advice, check-in adjustments
+  src/bosses.ts     The six bosses and how an attempt is judged
+  src/badges.ts     The seven badges, with earned dates or progress
+  src/weight.ts     Weekly averages, forecast, "losing too fast" warning
+  src/checkin.ts    Miss reasons, when the check-in opens, unfinished sessions
+  src/clock.ts      Dates in the player's time zone
+  src/api.ts        Request and response types shared with the frontend
+
+backend/    Express 5 API
+  src/routes/       HTTP only: parse params and bodies with Zod, call a service, send JSON
+  src/services/     Use cases (game.ts, auth.ts) and pure read models (views.ts)
+  src/repositories/ Drizzle queries, always scoped to one account
+  src/db/           Schema, client, migration runner; SQL migrations in drizzle/
+  src/http/         Errors, auth and demo guards, request schemas
+  src/app.ts        createApp(): the Express app without listen()
+  src/server.ts     Local entry: listen()
+  src/vercel.ts     Vercel entry, re-exported by api/index.js
+  test/             Supertest against a fresh database per file, with a fixed clock
+
+frontend/   React 19, Vite, Tailwind 4, React Router, TanStack Query
+  src/api/          fetch wrapper and one hook per endpoint
+  src/screens/      One file per route
+  src/components/   UI kit, tab bar, week strip, weight chart, session frame
+  src/lib/          Run timer (pure, tested), formatting, wake lock
+  src/art/          The hills and shield illustrations from the design
+```
+
+## Request flow
+
+```
+phone ──► frontend (Vite dev server or Vercel static)
+            │  /api/*  (Vite proxy locally, Vercel rewrite in production: same origin, so the cookie stays first-party)
+            ▼
+          backend  helmet → json → requireJson → /auth → requireAuth → blockDemoWrites → game routes
+                                                                                         │
+                                                       service: load account rows ──► shared rules ──► response
+                                                                 write in one batch
+```
+
+## Dates and time zones
+
+All dates are `YYYY-MM-DD` strings. The server runs in UTC, so "today" comes from the time zone saved in the player's settings (`localNow` in `shared/src/clock.ts`), never from the server clock's own date. The demo account has a fixed date instead.
+
+## What the server checks on a write
+
+- The session exists, and the date is in that session's week and not in the future.
+- Strength sets only name exercises of that session; plank "reps" are seconds and carry no weight.
+- A check-in is open (evening of the week's last day), not already submitted, and has a reason for every unfinished session and nothing else.
+- A boss attempt is in its week, matches the boss's type, and is judged against results from before it.
+- A restore is a valid version 1 backup; it replaces the account's rows in one atomic batch.
+
+Decisions and their reasons are in [`decisions/`](decisions/).
