@@ -7,6 +7,7 @@ import { useDeleteBody, useGameState, useProgress, useSaveBody } from '../api/qu
 import { useReadOnly } from '../auth/RequireAuth'
 import { WeightChart } from '../components/WeightChart'
 import { HoldToConfirm } from '../components/motion/HoldToConfirm'
+import { XpByWeek } from '../components/XpByWeek'
 import { PillTabs } from '../components/motion/PillTabs'
 import { Button, Card, Empty, Field, H1, H2, Page, Status } from '../components/ui'
 import { formatLong, kg } from '../lib/format'
@@ -105,24 +106,7 @@ function View({ p, s }: { p: ProgressData; s: GameState }) {
           <dt className="text-[14px] text-muted">XP, {s.rank.name}</dt>
         </div>
       </dl>
-      <section>
-        <H2>XP by week</H2>
-        <ol className="mt-2 flex h-32 items-end gap-2" aria-label="XP earned each week">
-          {p.xpByWeek.map((w) => (
-            <li
-              key={w.week}
-              className="flex flex-1 flex-col items-center gap-1 text-[13px] font-semibold text-muted"
-            >
-              <span className="text-ink">{w.xp}</span>
-              <span
-                className="w-full rounded-t-lg bg-gold"
-                style={{ height: `${Math.max(4, (w.xp / 200) * 80)}px` }}
-              />
-              <span>W{w.week}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <XpByWeek weeks={p.xpByWeek} />
       <section>
         <H2>Records since day 1</H2>
         {p.records.length === 0 ? (
