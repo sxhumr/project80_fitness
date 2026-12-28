@@ -19,18 +19,24 @@ import type {
   Week,
   XpEvent,
 } from './types.js'
+import type { RankName } from './engine.js'
 import type { Level, PlanItem, RunSegment } from './weeks.js'
 import type { ImportItem, ImportTarget } from './health/plan.js'
 import type { HealthEntry, HealthProvider } from './health/types.js'
 import type { ConsentDecision } from './policy.js'
 import type { WeeklyAverage } from './weight.js'
 
-export type Role = 'owner' | 'demo'
+/** Owner and player accounts use the game the same way. The demo is read-only. */
+export type Role = 'owner' | 'player' | 'demo'
 
 export interface Me {
   username: string
   role: Role
   readOnly: boolean
+  /** The name shown on the leaderboard, chosen by the person. Never the username. */
+  displayName: string | null
+  /** Off until the person turns it on in Settings. */
+  showOnLeaderboard: boolean
   /** Whether this person has accepted the current cookie and data policy. */
   consent: { required: boolean; version: string }
 }
@@ -245,6 +251,18 @@ export interface ProgressData {
 
 export interface BadgesData {
   badges: BadgeStatus[]
+}
+
+/** One row of the leaderboard: everything other users may see about a person, and nothing else. */
+export interface LeaderboardRow {
+  name: string
+  status: RankName
+  xp: number
+}
+
+export interface ProfileRequest {
+  displayName: string | null
+  showOnLeaderboard: boolean
 }
 
 export interface Settings {

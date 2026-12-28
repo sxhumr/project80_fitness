@@ -1,11 +1,10 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
-import type { Me } from '@project80/shared'
-import type { AuthService } from '../services/auth.js'
+import type { AuthService, SessionAccount } from '../services/auth.js'
 import { readCookie, sessionCookieName } from './cookies.js'
 import { HttpError } from './errors.js'
 
 export interface AuthedLocals {
-  account: { id: number; username: string; role: Me['role'] }
+  account: SessionAccount
   sessionId: string
 }
 

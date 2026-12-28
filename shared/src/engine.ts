@@ -34,6 +34,8 @@ export const RANKS = [
   { name: 'Champion', xp: 1000 },
 ] as const
 
+export type RankName = (typeof RANKS)[number]['name']
+
 export function rankFor(xp: number) {
   const i = RANKS.findLastIndex((r) => xp >= r.xp)
   const next = (RANKS[i + 1] as (typeof RANKS)[number] | undefined) ?? null

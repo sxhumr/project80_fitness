@@ -1,7 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { POLICY_VERSION, RETENTION, type ConsentDecision, type Me } from '@project80/shared'
-import { HttpError } from '../http/errors.js'
+import {
+  POLICY_VERSION,
+  RETENTION,
+  type ConsentDecision,
+  type Me,
+  type ProfileRequest,
+} from '@project80/shared'
+import { DEMO_DISPLAY_NAME } from '../demo/leaderboard.js'
+import { HttpError, badRequest, conflict } from '../http/errors.js'
 import type { Account, AuthRepository } from '../repositories/auth.js'
+import { nameKey } from './names.js'
 import { hashPassword, verifyPassword } from './passwords.js'
 
 const MINUTE = 60_000
@@ -15,7 +23,7 @@ export const DEMO_LIMIT = { max: 20, windowMs: RETENTION.demoWindowMinutes * MIN
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
-/** A real hash, so a login for an unknown user costs the same time as one for the owner. */
+/** A real hash, so a login for an unknown user costs the same time as one for a real one. */
 let dummyHash: Promise<string> | undefined
 
 export interface IssuedSession {
@@ -24,7 +32,7 @@ export interface IssuedSession {
   me: Me
 }
 
-type SessionAccount = Pick<Account, 'id' | 'username' | 'role'>
+export type SessionAccount = Pick<Account, 'id' | 'username' | 'role' | 'displayName' | 'showOnLeaderboard'>
 
 export function authService(repo: AuthRepository, now: () => Date) {
   async function hit(key: string, limit: { max: number; windowMs: number }): Promise<void> {
@@ -46,17 +54,20 @@ export function authService(repo: AuthRepository, now: () => Date) {
     }
   }
 
-  /** The owner answers once per policy version; each demo visitor answers once per demo session. */
+  /** A player answers once per policy version; each demo visitor answers once per demo session. */
   async function consentRequired(account: SessionAccount, sessionId: string): Promise<boolean> {
     const latest = await repo.latestConsent(account.id, account.role === 'demo' ? sessionId : null)
     return !(latest?.decision === 'accepted' && latest.policyVersion === POLICY_VERSION)
   }
 
   async function me(account: SessionAccount, sessionId: string): Promise<Me> {
+    const demo = account.role === 'demo'
     return {
       username: account.username,
       role: account.role,
-      readOnly: account.role === 'demo',
+      readOnly: demo,
+      displayName: demo ? DEMO_DISPLAY_NAME : account.displayName,
+      showOnLeaderboard: demo || account.showOnLeaderboard,
       consent: { required: await consentRequired(account, sessionId), version: POLICY_VERSION },
     }
   }
@@ -78,7 +89,7 @@ export function authService(repo: AuthRepository, now: () => Date) {
       const account = await repo.findAccountByUsername(username)
       dummyHash ??= hashPassword(randomBytes(16).toString('hex'))
       const ok =
-        account?.role === 'owner' && account.passwordHash
+        account && account.role !== 'demo' && account.passwordHash
           ? await verifyPassword(account.passwordHash, password)
           : (await verifyPassword(await dummyHash, password)) && false
 
@@ -104,9 +115,7 @@ export function authService(repo: AuthRepository, now: () => Date) {
       return issue(demo, DEMO_SESSION_MS)
     },
 
-    async resolveSession(
-      token: string,
-    ): Promise<{ sessionId: string; account: Pick<Account, 'id' | 'username' | 'role'> } | null> {
+    async resolveSession(token: string): Promise<{ sessionId: string; account: SessionAccount } | null> {
       const id = sha256(token)
       const found = await repo.findSession(id)
       if (!found) return null
@@ -114,8 +123,8 @@ export function authService(repo: AuthRepository, now: () => Date) {
         await repo.deleteSession(id)
         return null
       }
-      const { id: accountId, username, role } = found.account
-      return { sessionId: id, account: { id: accountId, username, role } }
+      const { id: accountId, username, role, displayName, showOnLeaderboard } = found.account
+      return { sessionId: id, account: { id: accountId, username, role, displayName, showOnLeaderboard } }
     },
 
     async logout(sessionId: string): Promise<void> {
@@ -123,6 +132,23 @@ export function authService(repo: AuthRepository, now: () => Date) {
     },
 
     me,
+
+    /** Saves the display name and whether to appear on the leaderboard. */
+    async saveProfile(account: SessionAccount, sessionId: string, input: ProfileRequest): Promise<Me> {
+      const { displayName, showOnLeaderboard } = input
+      if (showOnLeaderboard && displayName === null)
+        throw badRequest('Choose a display name before you join the leaderboard')
+      if (displayName !== null && nameKey(displayName) === nameKey(account.username))
+        throw badRequest('Your display name must be different from your username')
+      // Turning it on shares data with other people, which the person must have read about first.
+      if (showOnLeaderboard && (await consentRequired(account, sessionId)))
+        throw new HttpError(403, 'consent_required', 'Accept the cookie and data policy first')
+
+      const displayNameKey = displayName === null ? null : nameKey(displayName)
+      const saved = await repo.saveProfile(account.id, { displayName, displayNameKey, showOnLeaderboard })
+      if (!saved) throw conflict('That display name is taken')
+      return me({ ...account, displayName, showOnLeaderboard }, sessionId)
+    },
 
     /**
      * Records an answer to the cookie and data policy. Declining ends the session: the only cookie the app
@@ -152,7 +178,11 @@ export function authService(repo: AuthRepository, now: () => Date) {
           decidedAt: now(),
         })
       }
-      if (decision === 'declined') await repo.deleteSession(sessionId)
+      if (decision === 'declined') {
+        // Someone who no longer agrees to the policy must not stay visible to others.
+        if (account.role !== 'demo') await repo.hideFromLeaderboard(account.id)
+        await repo.deleteSession(sessionId)
+      }
       return { signedOut: decision === 'declined' }
     },
   }
