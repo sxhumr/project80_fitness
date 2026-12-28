@@ -47,7 +47,8 @@ export function ConsentDialog({ version }: { version: string }) {
         </p>
         <p>
           There is a leaderboard, and you are not on it unless you choose to be. If you join, other signed-in
-          users see your display name, status and XP.
+          users see your display name, status and XP. If you invite an accountability partner, they also see
+          the workouts you miss and the reasons you give.
         </p>
         <p className="text-[15px] text-muted">
           The app cannot work without the cookie, so declining signs you out.

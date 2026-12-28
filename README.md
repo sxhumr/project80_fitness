@@ -29,6 +29,7 @@ The screenshots come from the read-only demo, a fictional player frozen on day 2
 - **Progress you can trust.** Weekly average weight, a forecast clearly labelled as an estimate, a warning (never a reward) if weight drops too fast, waist, records and XP by week.
 - **Your data stays yours.** Private accounts created by whoever runs the app, a JSON backup and restore, and no personal numbers in the code: target weight and time zone are settings.
 - **A leaderboard you opt in to.** Name, status and XP of the players who chose to appear, refreshed every 5 seconds while it is open. Off by default.
+- **Accountability partners.** Invite someone from the leaderboard to review the reasons for your missed workouts. They see only the workout, date, reason and note.
 - **A demo for visitors.** A separate account with fictional data. The server refuses all of its writes.
 
 ## Try it
@@ -45,7 +46,8 @@ Open **[project80-nine.vercel.app](https://project80-nine.vercel.app)** and pres
 | Seeded player accounts and the leaderboard                                                                                            | Done                 |
 | Offline support and installing as an app                                                                                              | Planned              |
 | Apple Health import                                                                                                                   | Planned              |
-| Partner accounts: verification, "too sore" decisions, challenges                                                                      | Planned              |
+| Accountability partners: invitations, excuse reviews and in-app notifications                                                         | Done                 |
+| Partner challenges and verified sessions                                                                                              | Planned              |
 
 ## Tech stack
 
@@ -163,7 +165,7 @@ The repository holds no personal data: seeds, tests and screenshots use fictiona
 
 - Offline support, installing as an app (PWA)
 - Apple Health import, parsed on the phone with a preview before saving
-- Partner accounts: verify sessions, decide "too sore" penalties, set challenges
+- Partners: verify sessions and set challenges
 
 ## Licence
 

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router'
 import type { Me, Settings as SettingsValues } from '@project80/shared'
 import { errorMessage } from '../api/client'
-import { useGameState, useLogout, useMe, useSaveProfile, useSettings } from '../api/queries'
+import { useGameState, useLogout, useMe, usePartners, useSaveProfile, useSettings } from '../api/queries'
 import { Handoff } from '../components/motion/Handoff'
 import { SettingsAction, SettingsGroup, SettingsLink, SettingsSwitch } from '../components/SettingsList'
 import { SettingsSkeleton } from '../components/skeletons'
@@ -128,6 +128,7 @@ function View({ settings, me }: { settings: SettingsValues; me: Me }) {
 function LeaderboardSwitch({ me }: { me: Me }) {
   const save = useSaveProfile()
   const navigate = useNavigate()
+  const partners = usePartners().data
   // Shows the choice at once. If saving fails, this falls back to what the server still has.
   const shown = save.isPending ? save.variables.showOnLeaderboard : me.showOnLeaderboard
 
@@ -149,6 +150,17 @@ function LeaderboardSwitch({ me }: { me: Me }) {
           checked={shown}
           disabled={me.readOnly}
           onChange={change}
+        />
+        <SettingsLink
+          to="/settings/partner"
+          icon={
+            <>
+              <circle cx="9" cy="8" r="4" />
+              <path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M18 15a7 7 0 0 1 4 6" />
+            </>
+          }
+          label="Partner"
+          value={partners && (partners.partner?.name ?? (partners.invited ? 'Invitation sent' : 'None'))}
         />
       </SettingsGroup>
       <p className="px-1 text-[14px] text-muted">

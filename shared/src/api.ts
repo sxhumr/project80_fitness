@@ -19,6 +19,7 @@ import type {
   Week,
   XpEvent,
 } from './types.js'
+import type { PartnerLink } from './excuses.js'
 import type { RankName } from './engine.js'
 import type { Level, PlanItem, RunSegment } from './weeks.js'
 import type { ImportItem, ImportTarget } from './health/plan.js'
@@ -202,9 +203,17 @@ export interface CheckInPreview {
   weightAverage: number | null
   weightChange: number | null
   unfinished: SessionSummary[]
+  /** Who will see the reasons and notes, if anyone. */
+  partner: PartnerLink | null
+  /** False once a partner has answered one of this week's excuses. */
+  canUndo: boolean
 }
 
 export interface CheckInRequest {
+  /** Optional, by session. */
+  notes?: Record<string, string>
+  /** The partnership the person was shown, so nothing is shared with someone they were not told about. */
+  partnerId?: string | null
   feel: Feel
   reasons: Record<string, MissReason>
 }

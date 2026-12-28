@@ -3,10 +3,10 @@ import { Bone, Handoff } from '../components/motion/Handoff'
 import { PillTabs } from '../components/motion/PillTabs'
 import { TodaySkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { RANKS, WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
 import { errorMessage } from '../api/client'
-import { useDeleteWalk, useGameState, useProgress, useSaveWalk } from '../api/queries'
+import { useDeleteWalk, useGameState, useProgress, useSaveWalk, useUnreadCount } from '../api/queries'
 import { Hills } from '../art/Hills'
 import { useReadOnly } from '../auth/RequireAuth'
 import { WeekStrip } from '../components/WeekStrip'
@@ -144,14 +144,19 @@ const VIEWS = [
   { value: 'xp', label: 'XP' },
   { value: 'leaderboard', label: 'Leaderboard' },
 ] as const
+type View = (typeof VIEWS)[number]['value']
 
 function TodayView({ s }: { s: GameState }) {
-  const [view, setView] = useState<(typeof VIEWS)[number]['value']>('level')
+  // ?view=leaderboard opens it directly, for links from other screens.
+  const [params] = useSearchParams()
+  const [view, setView] = useState<View>(params.get('view') === 'leaderboard' ? 'leaderboard' : 'level')
+  const unread = useUnreadCount(30_000)
+  const options = VIEWS.map((v) => (v.value === 'leaderboard' ? { ...v, badge: unread } : v))
   return (
     <>
       <Header s={s} />
       <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-6">
-        <PillTabs label="Today view" options={VIEWS} value={view} onChange={setView} />
+        <PillTabs label="Today view" options={options} value={view} onChange={setView} />
         {view === 'level' && <LevelView s={s} />}
         {view === 'xp' && <XpView s={s} />}
         {view === 'leaderboard' && <Leaderboard />}

@@ -18,7 +18,7 @@ shared/     Pure TypeScript: the game rules from the build brief, plus API types
 backend/    Express 5 API
   src/routes/       HTTP only: parse params and bodies with Zod, call a service, send JSON
   src/services/     Use cases (game.ts, auth.ts) and pure read models (views.ts)
-  src/repositories/ Drizzle queries scoped to one account, except leaderboard.ts
+  src/repositories/ Drizzle queries scoped to one account, except leaderboard.ts and partners.ts
   src/db/           Schema, client, migration runner; SQL migrations in drizzle/
   src/http/         Errors, auth and demo guards, request schemas
   src/app.ts        createApp(): the Express app without listen()
@@ -63,5 +63,11 @@ All dates are `YYYY-MM-DD` strings. The server runs in UTC, so "today" comes fro
 `GET /api/leaderboard` is the only read across accounts. `repositories/leaderboard.ts` selects players who opted in and only the columns the XP rules need. The service builds rows of name, status and XP, and a strict schema refuses anything else before it is sent. A demo session never reaches that repository: it gets fixed fictional rows plus the demo player.
 
 Other people's changes arrive by polling, because Vercel can run several copies of the backend that share no memory.
+
+## Accountability partners
+
+A partnership is one-way: a row in `partner_links` lets the partner review the requester's missed workouts. `repositories/partners.ts` states who may make each change inside the statement that makes it, so repeated or late taps change nothing.
+
+`excuseStatus` in shared works out where a review stands from its decision, its deadline and whether the partnership is active. The pot, the weekly bonus, badges and the leaderboard all read that one status, so an unanswered review closes itself with no background job. Notifications are rows in the database, fetched by polling.
 
 Decisions and their reasons are in [`decisions/`](decisions/).

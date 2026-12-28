@@ -1,6 +1,8 @@
-import { and, eq, inArray, like } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, eq, inArray, isNull, like } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { excuseStatus } from '@project80/shared'
 import type {
   BodyEntry,
   BonusWalk,
@@ -13,11 +15,15 @@ import type {
 } from '@project80/shared'
 import type { Db } from '../db/client.js'
 import {
+  accounts,
   bodyEntries,
   bonusWalks,
   bossWins,
   checkIns,
+  excuseReviews,
   healthDays,
+  notifications,
+  partnerLinks,
   performances,
   sessionLogs,
   settings,
@@ -43,18 +49,20 @@ export interface GameRecords {
 
 type Write = BatchItem<'sqlite'>
 
+const excusesKey = (linkId: string, week: Week) => `excuses-to-review:${linkId}:w${week}`
+
 const undefinedIfNull = <T>(v: T | null): T | undefined => (v === null ? undefined : v)
 
 /**
  * Data access for game records. Every query is scoped to one account.
  * Writes are returned as batch items so a service can apply several in one atomic batch.
  */
-export function gameRepository(db: Db, accountId: number) {
+export function gameRepository(db: Db, accountId: number, now: () => Date = () => new Date()) {
   const mine = (table: { accountId: AnySQLiteColumn }) => eq(table.accountId, accountId)
 
   return {
     async load(): Promise<GameRecords> {
-      const [s, logs, walks, perfs, wins, body, ins, days] = await db.batch([
+      const [s, logs, walks, perfs, wins, body, ins, days, reviews] = await db.batch([
         db.select().from(settings).where(eq(settings.accountId, accountId)),
         db.select().from(sessionLogs).where(mine(sessionLogs)),
         db.select().from(bonusWalks).where(mine(bonusWalks)),
@@ -63,8 +71,24 @@ export function gameRepository(db: Db, accountId: number) {
         db.select().from(bodyEntries).where(mine(bodyEntries)),
         db.select().from(checkIns).where(mine(checkIns)),
         db.select().from(healthDays).where(mine(healthDays)),
+        db
+          .select({
+            sessionId: excuseReviews.sessionId,
+            id: excuseReviews.id,
+            decision: excuseReviews.decision,
+            round: excuseReviews.round,
+            dueAt: excuseReviews.dueAt,
+            link: partnerLinks.status,
+          })
+          .from(excuseReviews)
+          .innerJoin(partnerLinks, eq(excuseReviews.linkId, partnerLinks.id))
+          .where(mine(excuseReviews)),
       ])
       const row = s[0]
+      const at = now()
+      const reviewOf = new Map(
+        reviews.map((v) => [v.sessionId, excuseStatus({ ...v, partnered: v.link === 'active' }, at)]),
+      )
       return {
         settings: {
           targetWeight: row?.targetWeight ?? null,
@@ -83,6 +107,7 @@ export function gameRepository(db: Db, accountId: number) {
           details: undefinedIfNull(l.details),
           source: l.source,
           verified: l.verified,
+          ...(l.status === 'missed' && { review: reviewOf.get(l.sessionId) }),
         })),
         walks: walks.map((w) => ({
           id: `walk-${w.date}`,
@@ -113,6 +138,63 @@ export function gameRepository(db: Db, accountId: number) {
           .map((d) => ({ date: d.date, steps: d.steps, sleepMinutes: d.sleepMinutes }))
           .sort((a, b) => a.date.localeCompare(b.date)),
       }
+    },
+
+    /** The person who reviews this account's missed workouts. */
+    async activePartner(): Promise<{ id: string; partnerId: number; name: string } | null> {
+      const row = await db
+        .select({ id: partnerLinks.id, partnerId: partnerLinks.partnerId, name: accounts.displayName })
+        .from(partnerLinks)
+        .innerJoin(accounts, eq(partnerLinks.partnerId, accounts.id))
+        .where(and(eq(partnerLinks.requesterId, accountId), eq(partnerLinks.status, 'active')))
+        .get()
+      return row ? { ...row, name: row.name ?? 'Your partner' } : null
+    },
+
+    /** Opens a review of a missed workout. One a partner has already answered is kept as it is. */
+    putReview(sessionId: string, linkId: string, dueAt: Date): Write {
+      const values = { id: randomUUID(), linkId, dueAt }
+      return db
+        .insert(excuseReviews)
+        .values({ accountId, sessionId, ...values })
+        .onConflictDoUpdate({
+          target: [excuseReviews.accountId, excuseReviews.sessionId],
+          set: values,
+          setWhere: and(isNull(excuseReviews.decision), eq(excuseReviews.round, 1)),
+        })
+    },
+
+    deleteUnansweredReviews(sessionIds: string[]): Write {
+      return db
+        .delete(excuseReviews)
+        .where(
+          and(
+            mine(excuseReviews),
+            inArray(excuseReviews.sessionId, sessionIds),
+            isNull(excuseReviews.decision),
+            eq(excuseReviews.round, 1),
+          ),
+        )
+    },
+
+    /** Tells the partner once per check-in, however many workouts were missed. */
+    notifyExcuses(link: { id: string; partnerId: number }, week: Week): Write {
+      return db
+        .insert(notifications)
+        .values({
+          id: randomUUID(),
+          accountId: link.partnerId,
+          actorId: accountId,
+          type: 'excuses-to-review',
+          key: excusesKey(link.id, week),
+          linkId: link.id,
+          createdAt: now(),
+        })
+        .onConflictDoNothing()
+    },
+
+    forgetExcuses(linkId: string, week: Week): Write {
+      return db.delete(notifications).where(eq(notifications.key, excusesKey(linkId, week)))
     },
 
     /** Applies writes atomically: all of them or none. */

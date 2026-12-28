@@ -7,12 +7,15 @@ import { authed, blockDemoWrites, noStore, requireAuth, requireJson } from './ht
 import { authRepository } from './repositories/auth.js'
 import { gameRepository } from './repositories/game.js'
 import { leaderboardRepository } from './repositories/leaderboard.js'
+import { partnersRepository } from './repositories/partners.js'
 import { authRoutes } from './routes/auth.js'
 import { gameRoutes } from './routes/game.js'
 import { leaderboardRoutes } from './routes/leaderboard.js'
+import { partnersRoutes } from './routes/partners.js'
 import { authService } from './services/auth.js'
 import { gameService } from './services/game.js'
 import { leaderboardService } from './services/leaderboard.js'
+import { partnersService } from './services/partners.js'
 
 export interface AppDeps {
   db: Db
@@ -43,9 +46,10 @@ export function createApp({ db, config, now = () => new Date(), log = console.er
   api.use(requireJson)
   api.use('/auth', authRoutes(auth, config.cookieSecure))
   api.use(requireAuth(auth, config.cookieSecure), blockDemoWrites)
-  const leaderboard = leaderboardService(leaderboardRepository(db), (id) => gameRepository(db, id))
+  const leaderboard = leaderboardService(leaderboardRepository(db, now), (id) => gameRepository(db, id, now))
   api.use(leaderboardRoutes(auth, leaderboard))
-  api.use(gameRoutes((res) => gameService(gameRepository(db, authed(res).account.id), now)))
+  api.use(partnersRoutes(auth, partnersService(partnersRepository(db), now)))
+  api.use(gameRoutes((res) => gameService(gameRepository(db, authed(res).account.id, now), now)))
 
   app.use('/api', api)
   app.use(notFoundHandler)

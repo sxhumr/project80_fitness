@@ -10,6 +10,7 @@ import {
   EXERCISES,
   METRIC,
   PLANK_EXERCISE,
+  REVIEW_DAYS,
   START,
   buildImportPlan,
   checkInResult,
@@ -52,6 +53,7 @@ import {
   badgeList,
   checkInPreview,
   gameState,
+  isAnswered,
   progress,
   readBaseline,
   sessionDetail,
@@ -124,6 +126,8 @@ export function gameService(repo: GameRepository, clock: () => Date) {
         const unknown = input.sets.find((set) => !allowed.includes(set.exercise))
         if (unknown) throw badRequest(`${unknown.exercise} is not part of this session`)
       }
+      if (r.logs.find((l) => l.id === id)?.review)
+        throw conflict('Your partner reviews this one. Undo the check-in to log it.')
       const log: LoggedSession = {
         id,
         status: 'done',
@@ -254,13 +258,14 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async checkIn(week: Week) {
       const r = await repo.load()
-      return checkInPreview(week, r, nowFor(r))
+      const partner = await repo.activePartner()
+      return checkInPreview(week, r, nowFor(r), partner && { id: partner.id, name: partner.name })
     },
 
     async submitCheckIn(week: Week, input: CheckInRequest): Promise<CheckInResponse> {
       const r = await repo.load()
       const now = nowFor(r)
-      const preview = checkInPreview(week, r, now)
+      const preview = checkInPreview(week, r, now, null)
       if (preview.submitted) throw conflict('This week has already been checked in')
       if (!preview.open) throw conflict(`The check-in opens on the evening of ${preview.opensOn}`)
 
@@ -270,29 +275,54 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       const extra = Object.keys(input.reasons).filter((id) => !unfinished.some((s) => s.id === id))
       if (extra.length) throw badRequest(`Not unfinished this week: ${extra.join(', ')}`)
 
+      const extraNotes = Object.keys(input.notes ?? {}).filter((id) => !unfinished.some((s) => s.id === id))
+      if (extraNotes.length) throw badRequest(`Not unfinished this week: ${extraNotes.join(', ')}`)
+      const partner = await repo.activePartner()
+      if ((input.partnerId ?? null) !== (partner?.id ?? null))
+        throw conflict('Your accountability partner has changed. Reload the page before you submit.')
+
       const missed: LoggedSession[] = unfinished.map((s) => ({
         id: s.id,
         status: 'missed',
         date: s.date,
         reason: input.reasons[s.id],
+        note: input.notes?.[s.id]?.trim() || undefined,
         source: 'manual',
         verified: false,
       }))
       const logs = [...r.logs, ...missed]
       const result = checkInResult(week, logs, input.feel)
-      const xp = await commit(r, [
+      const dueAt = new Date(clock().getTime() + REVIEW_DAYS * 86_400_000)
+      await repo.apply([
         ...missed.map((l) => repo.putLog(l)),
         repo.putCheckIn({ week, feel: input.feel, result, submittedOn: now.date }),
+        ...(partner && missed.length
+          ? [...missed.map((l) => repo.putReview(l.id, partner.id, dueAt)), repo.notifyExcuses(partner, week)]
+          : []),
       ])
-      return { result, ...CHECK_IN_RESULT_TEXT[result], pot: potTotal(logs), xp }
+      const after = await repo.load()
+      return {
+        result,
+        ...CHECK_IN_RESULT_TEXT[result],
+        pot: potTotal(after.logs),
+        xp: xpChange(r, after),
+      }
     },
 
     async undoCheckIn(week: Week): Promise<XpChange> {
       const r = await repo.load()
       if (!r.checkIns.some((c) => c.week === week)) throw notFound('That week has no check-in')
       if (r.checkIns.some((c) => c.week > week)) throw conflict('Undo the later check-ins first')
-      const ids = r.logs.filter((l) => l.status === 'missed' && weekOf(l.date) === week).map((l) => l.id)
-      return commit(r, [...(ids.length ? [repo.deleteMissedLogs(ids)] : []), repo.deleteCheckIn(week)])
+      const missed = r.logs.filter((l) => l.status === 'missed' && weekOf(l.date) === week)
+      if (missed.some(isAnswered))
+        throw conflict('Your partner has already answered, so this check-in can no longer be undone')
+      const ids = missed.map((l) => l.id)
+      const partner = await repo.activePartner()
+      return commit(r, [
+        ...(ids.length ? [repo.deleteMissedLogs(ids), repo.deleteUnansweredReviews(ids)] : []),
+        ...(partner ? [repo.forgetExcuses(partner.id, week)] : []),
+        repo.deleteCheckIn(week),
+      ])
     },
 
     /** What an import would do, item by item. Nothing is written. */
@@ -408,7 +438,8 @@ export function gameService(repo: GameRepository, clock: () => Date) {
         exportedAt: clock().toISOString(),
         data: {
           settings: { targetWeight: r.settings.targetWeight, timeZone: r.settings.timeZone },
-          logs: r.logs,
+          // A partner's review belongs to the partnership, not to this person's own records.
+          logs: r.logs.map(({ review: _review, ...log }) => log),
           walks: r.walks,
           performances: r.performances,
           bossWins: r.bossWins,

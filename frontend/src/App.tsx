@@ -10,13 +10,16 @@ import { Done } from './screens/Done'
 import { HomeWorkout } from './screens/HomeWorkout'
 import { Import } from './screens/Import'
 import { Login } from './screens/Login'
+import { Notifications } from './screens/Notifications'
 import { NotFound } from './screens/NotFound'
 import { Privacy } from './screens/Privacy'
 import { Progress } from './screens/Progress'
+import { Reviews } from './screens/Reviews'
 import { Run } from './screens/Run'
 import { Settings } from './screens/Settings'
 import { BackupSettings } from './screens/settings/BackupSettings'
 import { DisplayNameSettings } from './screens/settings/DisplayNameSettings'
+import { PartnerSettings } from './screens/settings/PartnerSettings'
 import { PasswordSettings } from './screens/settings/PasswordSettings'
 import { TargetWeightSettings } from './screens/settings/TargetWeightSettings'
 import { TimeZoneSettings } from './screens/settings/TimeZoneSettings'
@@ -41,7 +44,10 @@ export const router = createBrowserRouter([
       { path: '/badges', element: <Badges /> },
       { path: '/check-in/:week', element: <CheckIn /> },
       { path: '/progress', element: <Progress /> },
+      { path: '/notifications', element: <Notifications /> },
+      { path: '/reviews', element: <Reviews /> },
       { path: '/settings', element: <Settings /> },
+      { path: '/settings/partner', element: <PartnerSettings /> },
       { path: '/settings/profile', element: <DisplayNameSettings /> },
       { path: '/settings/target-weight', element: <TargetWeightSettings /> },
       { path: '/settings/time-zone', element: <TimeZoneSettings /> },

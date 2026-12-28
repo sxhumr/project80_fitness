@@ -1,8 +1,8 @@
-import { and, desc, eq, isNull, lt, ne, notExists } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne, notExists, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { ConsentDecision } from '@project80/shared'
 import type { Db } from '../db/client.js'
-import { accounts, authSessions, consents, loginAttempts, settings } from '../db/schema.js'
+import { accounts, authSessions, consents, loginAttempts, partnerLinks, settings } from '../db/schema.js'
 
 export type Account = typeof accounts.$inferSelect
 
@@ -90,8 +90,31 @@ export function authRepository(db: Db) {
       return saved.length === 1
     },
 
-    async hideFromLeaderboard(accountId: number): Promise<void> {
-      await db.update(accounts).set({ showOnLeaderboard: false }).where(eq(accounts.id, accountId))
+    /** Stops everything that shows this person's data to others: the leaderboard and partnerships. */
+    async stopSharing(accountId: number, at: Date): Promise<void> {
+      const mine = or(eq(partnerLinks.requesterId, accountId), eq(partnerLinks.partnerId, accountId))
+      await db.batch([
+        db.update(accounts).set({ showOnLeaderboard: false }).where(eq(accounts.id, accountId)),
+        db
+          .update(partnerLinks)
+          .set({ status: 'ended', endedAt: at })
+          .where(and(mine, eq(partnerLinks.status, 'active'))),
+        db
+          .update(partnerLinks)
+          .set({ status: 'cancelled' })
+          .where(and(mine, eq(partnerLinks.status, 'pending'))),
+      ])
+    },
+
+    /** Whether someone sees this person's display name through an invitation or partnership. */
+    async hasOpenLink(accountId: number): Promise<boolean> {
+      const row = await db.query.partnerLinks.findFirst({
+        where: and(
+          or(eq(partnerLinks.requesterId, accountId), eq(partnerLinks.partnerId, accountId)),
+          inArray(partnerLinks.status, ['pending', 'active']),
+        ),
+      })
+      return row !== undefined
     },
 
     /** Replaces the password and signs out every device, both or neither. */

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { MissReason, SetEntry } from '@project80/shared'
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { MissReason, NotificationType, SetEntry } from '@project80/shared'
 import type { SessionDetails } from '@project80/shared'
 
 /**
@@ -172,4 +172,73 @@ export const healthDays = sqliteTable(
     sleepMinutes: integer('sleep_minutes'),
   },
   (t) => [primaryKey({ columns: [t.accountId, t.date] })],
+)
+
+/**
+ * Accountability partners, one way: the partner reviews the requester's missed workouts. The partial index
+ * gives each requester at most one open invitation or partner, whatever arrives at the same moment.
+ */
+export const partnerLinks = sqliteTable(
+  'partner_links',
+  {
+    id: text('id').primaryKey(),
+    requesterId: integer('requester_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    partnerId: integer('partner_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'active', 'declined', 'cancelled', 'ended'] }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    respondedAt: integer('responded_at', { mode: 'timestamp_ms' }),
+    endedAt: integer('ended_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    uniqueIndex('partner_links_one_open')
+      .on(t.requesterId)
+      .where(sql`status in ('pending', 'active')`),
+    index('partner_links_partner').on(t.partnerId),
+  ],
+)
+
+/** A partner's review of one missed workout. The reason and note stay on the session log. */
+export const excuseReviews = sqliteTable(
+  'excuse_reviews',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id').notNull(),
+    id: text('id').notNull().unique(),
+    linkId: text('link_id')
+      .notNull()
+      .references(() => partnerLinks.id, { onDelete: 'cascade' }),
+    decision: text('decision', { enum: ['approved', 'declined'] }),
+    round: integer('round').notNull().default(1),
+    dueAt: integer('due_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.sessionId] }), index('excuse_reviews_link').on(t.linkId)],
+)
+
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    actorId: integer('actor_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    type: text('type').$type<NotificationType>().notNull(),
+    /** What happened, once: a repeated tap cannot notify twice. */
+    key: text('key').notNull().unique(),
+    linkId: text('link_id')
+      .notNull()
+      .references(() => partnerLinks.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    readAt: integer('read_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('notifications_account').on(t.accountId, t.createdAt)],
 )

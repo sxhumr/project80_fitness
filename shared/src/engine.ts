@@ -45,13 +45,19 @@ export function rankFor(xp: number) {
 /** Compares sets of different weight and reps. Internal score: do not show it. */
 export const strengthScore = (kg: number, reps: number) => kg * (1 + Math.min(reps, 12) / 30)
 
+/** Ill or genuine circumstances count, unless a partner is still deciding or said "Not this time". */
+const isExcused = (log: SessionLog | undefined) =>
+  log?.reason !== undefined &&
+  EXCUSED.includes(log.reason) &&
+  (!log.review || log.review.state === 'approved' || log.review.state === 'unreviewed')
+
 export function isWeekComplete(week: Week, logs: SessionLog[]): boolean {
   const byId = new Map(logs.map((l) => [l.id, l]))
   let done = 0
   for (const s of SCHEDULE.filter((x) => x.week === week)) {
     const log = byId.get(s.id)
     if (log?.status === 'done') done++
-    else if (!(log?.reason && EXCUSED.includes(log.reason))) return false
+    else if (!isExcused(log)) return false
   }
   return done >= 3
 }
@@ -114,6 +120,10 @@ export function checkInResult(week: Week, logs: SessionLog[], feel: Feel): Check
   return 'advance'
 }
 
-/** Rand owed. 'sore' waits for the partner's decision, so it is not counted here. */
+/** A partner's decision replaces the automatic rule: only "Not this time" costs anything. */
+const isCharged = (l: SessionLog) =>
+  l.review ? l.review.state === 'declined' : l.reason === 'bored' || l.reason === 'time'
+
+/** Rand owed. Nothing is added while an excuse waits for review, or for 'sore' without a partner. */
 export const potTotal = (logs: SessionLog[]) =>
-  100 * logs.filter((l) => l.status === 'missed' && (l.reason === 'bored' || l.reason === 'time')).length
+  100 * logs.filter((l) => l.status === 'missed' && isCharged(l)).length

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import type {
   Backup,
   BadgesData,
@@ -20,9 +21,13 @@ import type {
   LogSessionRequest,
   LeaderboardRow,
   Me,
+  NotificationsData,
+  PartnersData,
   ProfileRequest,
   ProgressData,
   RestoreResult,
+  ReviewDecisionRequest,
+  ReviewItem,
   SessionDetail,
   Settings,
   Week,
@@ -40,6 +45,9 @@ export const keys = {
   badges: ['badges'] as const,
   settings: ['settings'] as const,
   leaderboard: ['leaderboard'] as const,
+  partners: ['partners'] as const,
+  reviews: ['reviews'] as const,
+  notifications: ['notifications'] as const,
 }
 
 /** After any write the server recalculates XP, rank and badges, so every game view is refetched. */
@@ -138,6 +146,45 @@ export function useChangePassword() {
   })
 }
 
+/** Asks again while the screen is open and the tab is visible, and when the person comes back to the app. */
+const polled = (every: number) =>
+  ({ staleTime: 0, refetchInterval: every, refetchOnWindowFocus: 'always' }) as const
+
+export const usePartners = () =>
+  useQuery({ queryKey: keys.partners, queryFn: () => api<PartnersData>('/partners'), ...polled(5000) })
+export const useReviews = () =>
+  useQuery({ queryKey: keys.reviews, queryFn: () => api<ReviewItem[]>('/reviews'), ...polled(5000) })
+export const useNotifications = (every: number) =>
+  useQuery({
+    queryKey: keys.notifications,
+    queryFn: () => api<NotificationsData>('/notifications'),
+    ...polled(every),
+  })
+
+/** The unread count for badges. News can mean a partner changed the pot or XP, so it refreshes the game. */
+export function useUnreadCount(every: number): number {
+  const qc = useQueryClient()
+  const { data } = useNotifications(every)
+  const latest = data?.items[0]?.id
+  const seen = useRef(latest)
+  useEffect(() => {
+    if (latest !== undefined && seen.current !== undefined && latest !== seen.current)
+      void qc.invalidateQueries({
+        predicate: (q) => !['me', 'notifications'].includes(String(q.queryKey[0])),
+      })
+    seen.current = latest ?? seen.current
+  }, [latest, qc])
+  return data?.unread ?? 0
+}
+
+export function useMarkRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (ids: string[]) => api<undefined>('/notifications/read', 'POST', { ids }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.notifications }),
+  })
+}
+
 /** Saves the display name and leaderboard choice, which are part of who is signed in. */
 export function useSaveProfile() {
   const qc = useQueryClient()
@@ -196,3 +243,20 @@ export const useImportPreview = () =>
   useMutation({ mutationFn: (body: ImportRequest) => api<ImportPreview>('/import/preview', 'POST', body) })
 export const useImportApply = () =>
   useGameMutation((body: ImportApplyRequest) => api<ImportResult>('/import/apply', 'POST', body))
+
+export const useInvite = () =>
+  useGameMutation((name: string) => api<undefined>('/partners/invitations', 'POST', { name }))
+export const useAnswerInvitation = () =>
+  useGameMutation((v: { id: string; answer: 'accept' | 'decline' }) =>
+    api<undefined>(`/partners/invitations/${v.id}/${v.answer}`, 'POST', {}),
+  )
+export const useCancelInvitation = () =>
+  useGameMutation((id: string) => api<undefined>(`/partners/invitations/${id}/cancel`, 'POST', {}))
+export const useEndPartnership = () =>
+  useGameMutation((id: string) => api<undefined>(`/partners/${id}/end`, 'POST', {}))
+export const useDecideReview = () =>
+  useGameMutation(({ id, ...body }: ReviewDecisionRequest & { id: string }) =>
+    api<undefined>(`/reviews/${id}/decision`, 'POST', body),
+  )
+export const useAskAgain = () =>
+  useGameMutation((id: string) => api<undefined>(`/reviews/${id}/second-look`, 'POST', {}))

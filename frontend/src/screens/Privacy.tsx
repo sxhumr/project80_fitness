@@ -68,6 +68,10 @@ export function Privacy({ back = '/' }: { back?: string }) {
               Your campaign: sessions, sets and reps, runs, walks, weight, waist, baseline, boss attempts and
               weekly check-ins.
             </li>
+            <li>
+              Your accountability partners, invitations and notifications, and the reasons, notes and review
+              decisions for missed workouts.
+            </li>
             <li>Your settings: target weight and time zone.</li>
             <li>Your display name, if you have one, and whether you appear on the leaderboard.</li>
             <li>Your answers to this policy, with the version and the date.</li>
@@ -114,10 +118,18 @@ export function Privacy({ back = '/' }: { back?: string }) {
             reach the database it is stored in.
           </p>
           <p>
-            <b>The leaderboard is the one exception, and it is off until you turn it on in Settings.</b> While
-            it is on, your display name, status (such as Warrior) and XP are visible to other signed-in users.
-            Your username, weight, measurements and workouts are never shown. Turn it off at any time and you
-            disappear from it. Demo visitors see fictional players only.
+            <b>The leaderboard is off until you turn it on in Settings.</b> While it is on, your display name,
+            status (such as Warrior) and XP are visible to other signed-in users. Your username, weight,
+            measurements and workouts are never shown. Turn it off at any time and you disappear from it. Demo
+            visitors see fictional players only.
+          </p>
+          <p>
+            <b>An accountability partner is someone you invite and who accepts.</b> From then on, they see
+            your display name and, for each workout you miss, the workout, its date, your reason and your
+            note. That can include that you were ill or injured, so share only what you are happy for them to
+            read. They never see your weight, measurements or other workouts. People you invite see your
+            display name even if you are not on the leaderboard. Either of you can end it at any time in
+            Settings.
           </p>
           <p>Nothing is sold, and nothing is sent to analytics or advertising services.</p>
         </Section>
@@ -126,6 +138,7 @@ export function Privacy({ back = '/' }: { back?: string }) {
           <ul className="list-disc pl-5">
             <li>Download all your data as a JSON file at any time: Settings, then Backup and restore.</li>
             <li>Change or delete measurements, and undo any session, walk, boss attempt or check-in.</li>
+            <li>End a partnership, or cancel an invitation, in Settings.</li>
             <li>Join or leave the leaderboard, or change your display name, in Settings.</li>
             <li>Signing out ends the session and removes its record.</li>
           </ul>
