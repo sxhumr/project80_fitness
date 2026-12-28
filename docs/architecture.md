@@ -64,6 +64,10 @@ All dates are `YYYY-MM-DD` strings. The server runs in UTC, so "today" comes fro
 
 Other people's changes arrive by polling, because Vercel can run several copies of the backend that share no memory.
 
+## Loading
+
+The API is in Frankfurt, so each request from South Africa costs about 0.3 seconds and the app avoids waiting for them in turn: opening Today asks for the session and Today's data together. Fonts are served with the app. Files under `/assets` have a content hash in their name, so browsers keep them for a year; a missing one is a 404, never the app's HTML. Reads give up after 10 seconds and saves after 30, with a button or message to try again.
+
 ## Accountability partners
 
 A partnership is one-way: a row in `partner_links` lets the partner review the requester's missed workouts. `repositories/partners.ts` states who may make each change inside the statement that makes it, so repeated or late taps change nothing.
