@@ -154,11 +154,18 @@ export function authService(repo: AuthRepository, now: () => Date) {
       return issue(stored, OWNER_SESSION_MS)
     },
 
+    async requireConsent(account: SessionAccount, sessionId: string): Promise<void> {
+      if (await consentRequired(account, sessionId))
+        throw new HttpError(403, 'consent_required', 'Accept the cookie and data policy first')
+    },
+
     /** Saves the display name and whether to appear on the leaderboard. */
     async saveProfile(account: SessionAccount, sessionId: string, input: ProfileRequest): Promise<Me> {
       const { displayName, showOnLeaderboard } = input
       if (showOnLeaderboard && displayName === null)
         throw badRequest('Choose a display name before you join the leaderboard')
+      if (displayName === null && (await repo.hasOpenLink(account.id)))
+        throw badRequest('Your accountability partner sees your display name, so keep one for now')
       if (displayName !== null && nameKey(displayName) === nameKey(account.username))
         throw badRequest('Your display name must be different from your username')
       // Turning it on shares data with other people, which the person must have read about first.
@@ -201,7 +208,7 @@ export function authService(repo: AuthRepository, now: () => Date) {
       }
       if (decision === 'declined') {
         // Someone who no longer agrees to the policy must not stay visible to others.
-        if (account.role !== 'demo') await repo.hideFromLeaderboard(account.id)
+        if (account.role !== 'demo') await repo.stopSharing(account.id, now())
         await repo.deleteSession(sessionId)
       }
       return { signedOut: decision === 'declined' }

@@ -13,12 +13,17 @@ import {
   type ConsentRequest,
   type ImportApplyRequest,
   type ImportRequest,
+  EXCUSE_NOTE_MAX,
   MIN_PASSWORD_LENGTH,
   RANKS,
   type ChangePasswordRequest,
+  type InviteRequest,
   type LeaderboardRow,
   type LogSessionRequest,
   type ProfileRequest,
+  type ReadNotificationsRequest,
+  type ReviewDecisionRequest,
+  type ReviewItem,
   type Settings,
   type Week,
 } from '@project80/shared'
@@ -103,9 +108,13 @@ export const bossAttemptSchema = z.strictObject({
   ]) satisfies z.ZodType<BossAttempt>,
 })
 
+const missReason = z.enum(['bored', 'time', 'sore', 'ill', 'circumstances'])
+
 export const checkInSchema = z.strictObject({
   feel: z.enum(['easy', 'right', 'hard']),
-  reasons: z.record(z.string().max(32), z.enum(['bored', 'time', 'sore', 'ill', 'circumstances'])),
+  reasons: z.record(z.string().max(32), missReason),
+  notes: z.record(z.string().max(32), z.string().max(EXCUSE_NOTE_MAX)).optional(),
+  partnerId: z.uuid().nullable().optional(),
 }) satisfies z.ZodType<CheckInRequest>
 
 export const settingsSchema = z.strictObject({
@@ -126,6 +135,31 @@ export const leaderboardSchema = z.array(
     xp: z.number().int().min(0),
   }),
 ) satisfies z.ZodType<LeaderboardRow[]>
+
+export const emptyBody = z.strictObject({})
+export const inviteSchema = z.strictObject({
+  name: z.string().min(1).max(64),
+}) satisfies z.ZodType<InviteRequest>
+export const reviewDecisionSchema = z.strictObject({
+  decision: z.enum(['approved', 'declined']),
+  round: z.number().int().min(1).max(2),
+}) satisfies z.ZodType<ReviewDecisionRequest>
+export const readNotificationsSchema = z.strictObject({
+  ids: z.array(z.uuid()).max(50),
+}) satisfies z.ZodType<ReadNotificationsRequest>
+
+/** Checked before sending, so a partner can never receive more than the excuse itself. */
+export const partnerReviewsSchema = z.array(
+  z.strictObject({
+    id: z.string(),
+    round: z.number(),
+    name: z.string(),
+    workout: z.string(),
+    date: dateStr,
+    reason: missReason,
+    note: z.string().nullable(),
+  }),
+) satisfies z.ZodType<ReviewItem[]>
 
 const source = z.enum(['manual', 'health'])
 

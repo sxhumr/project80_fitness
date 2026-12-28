@@ -46,6 +46,8 @@ import {
   type DayCell,
   type GameState,
   type Level,
+  type LoggedSession,
+  type PartnerLink,
   type Performance,
   type ProgressData,
   type RankInfo,
@@ -289,7 +291,16 @@ export function sessionDetail(s: ScheduledSession, r: GameRecords, now: Now): Se
   }
 }
 
-export function checkInPreview(week: Week, r: GameRecords, now: Now): CheckInPreview {
+/** Whether a partner has answered an excuse, which settles the check-in it belongs to. */
+export const isAnswered = (log: LoggedSession) =>
+  log.review !== undefined && (log.review.round > 1 || ['approved', 'declined'].includes(log.review.state))
+
+export function checkInPreview(
+  week: Week,
+  r: GameRecords,
+  now: Now,
+  partner: PartnerLink | null,
+): CheckInPreview {
   const sessions = SCHEDULE.filter((s) => s.week === week)
   const averages = weeklyAverages(r.body)
   const avg = averages.find((a) => a.week === week)
@@ -308,6 +319,8 @@ export function checkInPreview(week: Week, r: GameRecords, now: Now): CheckInPre
     unfinished: unfinishedSessions(week, r.logs)
       .map((s) => summarize(s, r, now.date))
       .filter((s) => !submitted || s.state === 'missed'),
+    partner,
+    canUndo: !r.logs.some((l) => weekOf(l.date) === week && isAnswered(l)),
   }
 }
 

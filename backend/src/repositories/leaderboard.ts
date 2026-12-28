@@ -1,7 +1,15 @@
 import { and, eq, isNotNull, ne } from 'drizzle-orm'
-import type { Week } from '@project80/shared'
+import { excuseStatus, type Week } from '@project80/shared'
 import type { Db } from '../db/client.js'
-import { accounts, bonusWalks, bossWins, performances, sessionLogs } from '../db/schema.js'
+import {
+  accounts,
+  bonusWalks,
+  bossWins,
+  excuseReviews,
+  partnerLinks,
+  performances,
+  sessionLogs,
+} from '../db/schema.js'
 import type { XpRecords } from '../services/views.js'
 
 export interface RankedPlayer {
@@ -13,7 +21,7 @@ export interface RankedPlayer {
  * The one place that reads across accounts. It only sees people who chose to appear, never the demo, and
  * selects only the columns the XP rules need: no usernames, notes, weight or waist.
  */
-export function leaderboardRepository(db: Db) {
+export function leaderboardRepository(db: Db, now: () => Date) {
   const visible = and(
     eq(accounts.showOnLeaderboard, true),
     isNotNull(accounts.displayName),
@@ -22,7 +30,7 @@ export function leaderboardRepository(db: Db) {
 
   return {
     async visiblePlayers(): Promise<RankedPlayer[]> {
-      const [people, logs, walks, perfs, wins] = await db.batch([
+      const [people, logs, walks, perfs, wins, reviews] = await db.batch([
         db.select({ id: accounts.id, displayName: accounts.displayName }).from(accounts).where(visible),
         db
           .select({
@@ -70,8 +78,30 @@ export function leaderboardRepository(db: Db) {
           .from(bossWins)
           .innerJoin(accounts, eq(bossWins.accountId, accounts.id))
           .where(visible),
+        // A partner's decision can settle the weekly bonus, so it is part of the XP.
+        db
+          .select({
+            accountId: excuseReviews.accountId,
+            sessionId: excuseReviews.sessionId,
+            id: excuseReviews.id,
+            decision: excuseReviews.decision,
+            round: excuseReviews.round,
+            dueAt: excuseReviews.dueAt,
+            link: partnerLinks.status,
+          })
+          .from(excuseReviews)
+          .innerJoin(partnerLinks, eq(excuseReviews.linkId, partnerLinks.id))
+          .innerJoin(accounts, eq(excuseReviews.accountId, accounts.id))
+          .where(visible),
       ])
 
+      const at = now()
+      const reviewOf = new Map(
+        reviews.map((v) => [
+          `${v.accountId}:${v.sessionId}`,
+          excuseStatus({ ...v, partnered: v.link === 'active' }, at),
+        ]),
+      )
       const players = new Map<number, RankedPlayer>()
       for (const { id, displayName } of people) {
         if (displayName !== null)
@@ -83,6 +113,7 @@ export function leaderboardRepository(db: Db) {
           reason: reason ?? undefined,
           sets: sets ?? undefined,
           details: details ?? undefined,
+          ...(log.status === 'missed' && { review: reviewOf.get(`${accountId}:${log.id}`) }),
         })
       for (const { accountId, ...walk } of walks)
         players.get(accountId)?.records.walks.push({ id: `walk-${walk.date}`, ...walk })
