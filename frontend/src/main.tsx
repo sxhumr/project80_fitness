@@ -20,7 +20,10 @@ const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+      // Not after a timeout either: the person has waited long enough and gets a button to try again.
+      retry: (count, err) =>
+        !(err instanceof ApiError && (err.code === 'timeout' || (err.status >= 400 && err.status < 500))) &&
+        count < 2,
     },
   },
 })

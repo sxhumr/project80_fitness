@@ -6,7 +6,7 @@ import { useState, type SubmitEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { RANKS, WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
 import { errorMessage } from '../api/client'
-import { useDeleteWalk, useGameState, useProgress, useSaveWalk, useUnreadCount } from '../api/queries'
+import { useDeleteWalk, useGameState, useProgress, useNotifications, useSaveWalk } from '../api/queries'
 import { Hills } from '../art/Hills'
 import { useReadOnly } from '../auth/RequireAuth'
 import { WeekStrip } from '../components/WeekStrip'
@@ -150,7 +150,7 @@ function TodayView({ s }: { s: GameState }) {
   // ?view=leaderboard opens it directly, for links from other screens.
   const [params] = useSearchParams()
   const [view, setView] = useState<View>(params.get('view') === 'leaderboard' ? 'leaderboard' : 'level')
-  const unread = useUnreadCount(30_000)
+  const unread = useNotifications(30_000).data?.unread ?? 0
   const options = VIEWS.map((v) => (v.value === 'leaderboard' ? { ...v, badge: unread } : v))
   return (
     <>
