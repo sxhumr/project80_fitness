@@ -1,14 +1,17 @@
-import { Handoff } from '../components/motion/Handoff'
+import { Leaderboard } from '../components/Leaderboard'
+import { Bone, Handoff } from '../components/motion/Handoff'
+import { PillTabs } from '../components/motion/PillTabs'
 import { TodaySkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
-import { WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
+import { RANKS, WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
 import { errorMessage } from '../api/client'
-import { useDeleteWalk, useGameState, useSaveWalk } from '../api/queries'
+import { useDeleteWalk, useGameState, useProgress, useSaveWalk } from '../api/queries'
 import { Hills } from '../art/Hills'
 import { useReadOnly } from '../auth/RequireAuth'
 import { WeekStrip } from '../components/WeekStrip'
-import { Button, ButtonLink, Card, Page, Status, XpBar } from '../components/ui'
+import { XpByWeek } from '../components/XpByWeek'
+import { Button, ButtonLink, Card, H2, Page, Status, XpBar } from '../components/ui'
 import { formatLong, sessionPath } from '../lib/format'
 
 export function Today() {
@@ -136,48 +139,101 @@ function Reminder({ s }: { s: GameState }) {
   )
 }
 
+const VIEWS = [
+  { value: 'level', label: 'Level' },
+  { value: 'xp', label: 'XP' },
+  { value: 'leaderboard', label: 'Leaderboard' },
+] as const
+
 function TodayView({ s }: { s: GameState }) {
-  const current = s.week ? s.weeks[s.week - 1] : null
+  const [view, setView] = useState<(typeof VIEWS)[number]['value']>('level')
   return (
     <>
       <Header s={s} />
       <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-6">
-        {!s.baselineSaved && (
-          <Card className="border-2 border-gold">
-            <p className="font-display text-[22px] font-bold">Start with your baseline</p>
-            <p className="mt-1 text-[15px] text-muted">
-              Weight, waist, plank and push-ups. Records are measured against it.
-            </p>
-            <ButtonLink to="/baseline" className="mt-3 w-full">
-              Save baseline
-            </ButtonLink>
-          </Card>
-        )}
-        <XpBar {...s.rank} name={s.rank.name} />
-        {s.pausedNote && <Status kind="ok">{s.pausedNote}</Status>}
-        <Reminder s={s} />
-        {s.days.length > 0 && <WeekStrip days={s.days} />}
-        {current && !current.boss.won && (
-          <Link
-            to={`/boss/${current.week}`}
-            className="flex min-h-12 items-center justify-between text-[15px]"
-          >
-            <span>
-              <b>Boss still standing:</b> {current.boss.name}
-            </span>
-            <span className="font-bold text-ember">+15 XP</span>
-          </Link>
-        )}
-        {current?.checkInOpen && (
-          <ButtonLink to={`/check-in/${current.week}`} variant="ink">
-            Week {current.week} check-in is open
-          </ButtonLink>
-        )}
-        {s.week && <BonusWalk s={s} />}
-        <ButtonLink to="/import" variant="ghost">
-          Import health data
-        </ButtonLink>
+        <PillTabs label="Today view" options={VIEWS} value={view} onChange={setView} />
+        {view === 'level' && <LevelView s={s} />}
+        {view === 'xp' && <XpView s={s} />}
+        {view === 'leaderboard' && <Leaderboard />}
       </div>
+    </>
+  )
+}
+
+function LevelView({ s }: { s: GameState }) {
+  const current = s.week ? s.weeks[s.week - 1] : null
+  return (
+    <>
+      {!s.baselineSaved && (
+        <Card className="border-2 border-gold">
+          <p className="font-display text-[22px] font-bold">Start with your baseline</p>
+          <p className="mt-1 text-[15px] text-muted">
+            Weight, waist, plank and push-ups. Records are measured against it.
+          </p>
+          <ButtonLink to="/baseline" className="mt-3 w-full">
+            Save baseline
+          </ButtonLink>
+        </Card>
+      )}
+      <XpBar {...s.rank} name={s.rank.name} />
+      {s.pausedNote && <Status kind="ok">{s.pausedNote}</Status>}
+      <Reminder s={s} />
+      {s.days.length > 0 && <WeekStrip days={s.days} />}
+      {current && !current.boss.won && (
+        <Link to={`/boss/${current.week}`} className="flex min-h-12 items-center justify-between text-[15px]">
+          <span>
+            <b>Boss still standing:</b> {current.boss.name}
+          </span>
+          <span className="font-bold text-ember">+15 XP</span>
+        </Link>
+      )}
+      {current?.checkInOpen && (
+        <ButtonLink to={`/check-in/${current.week}`} variant="ink">
+          Week {current.week} check-in is open
+        </ButtonLink>
+      )}
+      {s.week && <BonusWalk s={s} />}
+      <ButtonLink to="/import" variant="ghost">
+        Import health data
+      </ButtonLink>
+    </>
+  )
+}
+
+function XpView({ s }: { s: GameState }) {
+  const progress = useProgress()
+  return (
+    <>
+      <XpBar {...s.rank} name={s.rank.name} />
+      <section>
+        <H2>Ranks</H2>
+        <ol className="mt-2 flex flex-col">
+          {RANKS.map((r) => {
+            const current = r.name === s.rank.name
+            return (
+              <li
+                key={r.name}
+                aria-current={current || undefined}
+                className={`flex min-h-12 items-center justify-between border-b border-line text-[16px] ${
+                  current ? 'font-bold text-jacaranda' : s.xp >= r.xp ? '' : 'text-muted'
+                }`}
+              >
+                <span>{r.name}</span>
+                <span>{r.xp} XP</span>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+      <Handoff
+        data={progress.data}
+        error={progress.error}
+        onRetry={() => void progress.refetch()}
+        skeleton={<Bone className="h-40 w-full rounded-2xl" />}
+        label="XP by week"
+      >
+        {(p) => <XpByWeek weeks={p.xpByWeek} />}
+      </Handoff>
     </>
   )
 }
