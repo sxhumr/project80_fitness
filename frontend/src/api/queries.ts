@@ -6,6 +6,7 @@ import type {
   BossAttempt,
   BossDetail,
   BossResult,
+  ChangePasswordRequest,
   CheckInPreview,
   CheckInRequest,
   CheckInResponse,
@@ -127,6 +128,15 @@ export const useLeaderboard = () =>
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   })
+
+/** Every other device is signed out; this one receives a new session cookie with the answer. */
+export function useChangePassword() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ChangePasswordRequest) => api<Me>('/auth/password', 'PUT', body),
+    onSuccess: (me) => qc.setQueryData(keys.me, me),
+  })
+}
 
 /** Saves the display name and leaderboard choice, which are part of who is signed in. */
 export function useSaveProfile() {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import {
   POLICY_VERSION,
   RETENTION,
+  type ChangePasswordRequest,
   type ConsentDecision,
   type Me,
   type ProfileRequest,
@@ -132,6 +133,26 @@ export function authService(repo: AuthRepository, now: () => Date) {
     },
 
     me,
+
+    /**
+     * Changes the password after checking the current one, so an unlocked phone is not enough. Every device is
+     * signed out and this one gets a new session. Wrong guesses count towards the sign-in limit.
+     */
+    async changePassword(account: SessionAccount, input: ChangePasswordRequest): Promise<IssuedSession> {
+      if (account.role === 'demo') throw new HttpError(403, 'read_only', 'The demo is read-only')
+      const key = `user:${account.username.toLowerCase()}`
+      await assertNotLimited(key, LOGIN_LIMIT)
+      const stored = await repo.findAccountByUsername(account.username)
+      if (!stored?.passwordHash || !(await verifyPassword(stored.passwordHash, input.currentPassword))) {
+        await hit(key, LOGIN_LIMIT)
+        throw new HttpError(403, 'wrong_password', 'Your current password is not right')
+      }
+      if (input.newPassword === input.currentPassword)
+        throw badRequest('Choose a password different from your current one')
+      await repo.setPassword(stored.id, await hashPassword(input.newPassword))
+      await repo.clearAttempt(key)
+      return issue(stored, OWNER_SESSION_MS)
+    },
 
     /** Saves the display name and whether to appear on the leaderboard. */
     async saveProfile(account: SessionAccount, sessionId: string, input: ProfileRequest): Promise<Me> {

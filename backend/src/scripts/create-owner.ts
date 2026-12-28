@@ -30,7 +30,6 @@ const passwordHash = await hashPassword(password)
 const owner = await repo.findAccountByRole('owner')
 if (owner) {
   await repo.setPassword(owner.id, passwordHash)
-  await repo.deleteSessionsFor(owner.id)
   console.log(`Password reset for ${owner.username}. Every signed-in device is signed out.`)
 } else {
   const local = Intl.DateTimeFormat().resolvedOptions().timeZone

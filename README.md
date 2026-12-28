@@ -92,7 +92,7 @@ npm run demo:seed -w @project80/backend    # optional: the read-only demo accoun
 npm run dev                                # API on :8080, app on http://localhost:5173
 ```
 
-`users.seed.json` holds real passwords, so it is git-ignored. Running the seed again adds new players and leaves existing ones alone. To reset a password: `npm run users:seed -w @project80/backend -- --reset-password <username>`.
+`users.seed.json` holds real passwords, so it is git-ignored. Running the seed again adds new players and leaves existing ones alone. Players change their own password in Settings. To reset a forgotten one: `npm run users:seed -w @project80/backend -- --reset-password <username>`.
 
 ### On your phone over home Wi-Fi
 
@@ -153,7 +153,7 @@ The repository holds no personal data: seeds, tests and screenshots use fictiona
 
 ## Limitations
 
-- **No sign-up.** Players are seeded from a file, and passwords are reset from the command line. A username lock after five wrong passwords can keep a player out for 15 minutes.
+- **No sign-up.** Players are seeded from a file, and a forgotten password is reset from the command line. A username lock after five wrong passwords can keep a player out for 15 minutes.
 - **XP is self-reported.** Someone can log sessions they did not do, so the leaderboard is for friends, not prizes.
 - **Online only.** No offline support or installable app yet.
 - **One season.** Season 1 is built in. Cardio King and Iron Will need 10 cardio and 20 strength sessions, and Season 1 has 6 and 11, so for now they only show progress.

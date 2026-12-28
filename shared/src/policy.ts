@@ -14,4 +14,7 @@ export const RETENTION = {
   demoWindowMinutes: 60,
 } as const
 
+/** Checked by the server; the password form shows the same number. */
+export const MIN_PASSWORD_LENGTH = 12
+
 export type ConsentDecision = 'accepted' | 'declined'

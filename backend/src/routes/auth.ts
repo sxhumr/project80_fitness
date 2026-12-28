@@ -2,7 +2,7 @@ import { Router, type CookieOptions, type Request, type Response } from 'express
 import type { ConsentResponse, Me } from '@project80/shared'
 import { sessionCookieName } from '../http/cookies.js'
 import { authed, requireAuth } from '../http/middleware.js'
-import { consentSchema, loginSchema } from '../http/schemas.js'
+import { changePasswordSchema, consentSchema, loginSchema } from '../http/schemas.js'
 import type { AuthService, IssuedSession } from '../services/auth.js'
 
 export function authRoutes(auth: AuthService, cookieSecure: boolean): Router {
@@ -37,6 +37,10 @@ export function authRoutes(auth: AuthService, cookieSecure: boolean): Router {
   router.get('/me', requireAuth(auth, cookieSecure), async (_req, res) => {
     const { account, sessionId } = authed(res)
     res.json(await auth.me(account, sessionId))
+  })
+
+  router.put('/password', requireAuth(auth, cookieSecure), async (req, res) => {
+    send(res, await auth.changePassword(authed(res).account, changePasswordSchema.parse(req.body)))
   })
 
   // Allowed for demo sessions too: it records the visitor's own answer and touches no game data.
