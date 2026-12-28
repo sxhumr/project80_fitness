@@ -105,10 +105,6 @@ export function Privacy({ back = '/' }: { back?: string }) {
               The app is hosted on Vercel, and its server runs in Frankfurt. Vercel keeps standard request
               logs, such as IP address, page and time, under its own privacy policy.
             </li>
-            <li>
-              The app's fonts come from Google Fonts, so Google sees your IP address when your browser loads
-              them.
-            </li>
           </ul>
         </Section>
 
