@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router'
 import {
   CHECK_IN_RESULT_TEXT,
+  EXCUSE_NOTE_MAX,
   MISS_REASONS,
   type CheckInPreview,
   type CheckInResponse,
@@ -14,6 +15,7 @@ import {
 import { errorMessage } from '../api/client'
 import { useCheckIn, useSubmitCheckIn, useUndoCheckIn } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
+import { ExcuseReview } from '../components/ExcuseReview'
 import { HoldToConfirm } from '../components/motion/HoldToConfirm'
 import { PillTabs } from '../components/motion/PillTabs'
 import { Button, ButtonLink, Card, H1, H2, Page, Status, TopBar } from '../components/ui'
@@ -100,11 +102,11 @@ function Stats({ p }: { p: CheckInPreview }) {
   )
 }
 
-function ReasonNote({ reason }: { reason: MissReason | undefined }) {
+function ReasonNote({ reason, partnered }: { reason: MissReason | undefined; partnered: boolean }) {
   if (!reason) return null
   return (
     <p className="mt-2 text-[15px] text-muted">
-      Pot: {MISS_REASONS[reason].pot}. {MISS_REASONS[reason].next}
+      Pot: {partnered ? 'your partner decides' : MISS_REASONS[reason].pot}. {MISS_REASONS[reason].next}
     </p>
   )
 }
@@ -114,6 +116,7 @@ function Body({ p }: { p: CheckInPreview }) {
   const submit = useSubmitCheckIn(p.week)
   const undo = useUndoCheckIn(p.week)
   const [reasons, setReasons] = useState<Record<string, MissReason>>({})
+  const [notes, setNotes] = useState<Record<string, string>>({})
   const [feel, setFeel] = useState<Feel | null>(null)
   const [result, setResult] = useState<CheckInResponse | null>(null)
 
@@ -138,12 +141,18 @@ function Body({ p }: { p: CheckInPreview }) {
           <p className="mt-1 text-[16px] text-[#ddd6f6]">{r.why}</p>
           {result && result.pot > 0 && <p className="mt-2 text-[16px]">The pot now holds R{result.pot}.</p>}
         </Card>
+        {p.submitted && p.unfinished.map((s) => <ExcuseReview key={s.id} session={s} />)}
         <p className="text-[15px] text-muted">Back up your data now: Settings, then Download backup.</p>
         <ButtonLink to="/campaign">See the campaign</ButtonLink>
+        {!p.canUndo && (
+          <p className="text-[15px] text-muted">
+            Your partner has answered, so this check-in is settled and cannot be undone.
+          </p>
+        )}
         <HoldToConfirm
           label="Hold to undo this check-in"
           confirmPrompt="Undo this check-in? The reasons you gave and the level decision are removed."
-          disabled={readOnly}
+          disabled={readOnly || !p.canUndo}
           busy={undo.isPending}
           onConfirm={() => undo.mutate(undefined, { onSuccess: () => setResult(null) })}
         />
@@ -184,18 +193,38 @@ function Body({ p }: { p: CheckInPreview }) {
               </Choice>
             ))}
           </div>
-          <ReasonNote reason={reasons[s.id]} />
+          <ReasonNote reason={reasons[s.id]} partnered={p.partner !== null} />
+          <label htmlFor={`note-${s.id}`} className="mt-3 block text-[15px] font-semibold">
+            Note (optional)
+          </label>
+          <textarea
+            id={`note-${s.id}`}
+            rows={2}
+            maxLength={EXCUSE_NOTE_MAX}
+            value={notes[s.id] ?? ''}
+            onChange={(e) => setNotes((x) => ({ ...x, [s.id]: e.target.value }))}
+            className="mt-1 block w-full rounded-xl border-2 border-line bg-white px-3 py-2 text-[17px] focus:border-jacaranda"
+          />
         </fieldset>
       ))}
       <section className="flex flex-col gap-2">
         <H2>How did the week feel?</H2>
         <PillTabs label="How did the week feel?" options={FEELS} value={feel} onChange={setFeel} />
       </section>
+      {p.partner && p.unfinished.length > 0 && (
+        <p className="rounded-2xl bg-lilac p-4 text-[16px] wrap-anywhere">
+          <b>{p.partner.name} will see</b> each missed workout, its date, your reason and your note. They have
+          3 days to answer, and your next level does not wait for them.
+        </p>
+      )}
       {submit.error && <Status kind="error">{errorMessage(submit.error)}</Status>}
       <Button
         disabled={readOnly || !ready}
         busy={submit.isPending}
-        onClick={() => feel && submit.mutate({ feel, reasons }, { onSuccess: setResult })}
+        onClick={() =>
+          feel &&
+          submit.mutate({ feel, reasons, notes, partnerId: p.partner?.id ?? null }, { onSuccess: setResult })
+        }
       >
         Submit check-in
       </Button>

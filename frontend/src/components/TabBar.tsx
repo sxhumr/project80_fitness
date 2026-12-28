@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
+import { useUnreadCount } from '../api/queries'
+import { CountBadge } from './CountBadge'
 
 const icon = (d: ReactNode) => (
   <svg
@@ -34,6 +36,7 @@ const TABS = [
 ]
 
 export function TabBar() {
+  const unread = useUnreadCount(30_000)
   return (
     <nav
       aria-label="Main"
@@ -45,11 +48,12 @@ export function TabBar() {
           to={t.to}
           end={t.to === '/'}
           className={({ isActive }) =>
-            `pressable flex min-h-[64px] flex-col items-center justify-center gap-1 text-[13px] font-semibold ${isActive ? 'text-jacaranda' : 'text-muted'}`
+            `pressable relative flex min-h-[64px] flex-col items-center justify-center gap-1 text-[13px] font-semibold ${isActive ? 'text-jacaranda' : 'text-muted'}`
           }
         >
           {t.icon}
           {t.label}
+          {t.to === '/' && <CountBadge count={unread} className="top-1.5 left-1/2 ml-1.5" />}
         </NavLink>
       ))}
     </nav>

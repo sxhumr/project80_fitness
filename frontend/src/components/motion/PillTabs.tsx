@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
 import { spring } from '../../lib/motion'
+import { CountBadge } from '../CountBadge'
 
 /** Where the pill's edges belong for an option, measured in from the control's own edges. */
 function edgesOf(box: HTMLElement | null, el: HTMLElement | undefined): { l: number; r: number } | null {
@@ -10,6 +11,8 @@ function edgesOf(box: HTMLElement | null, el: HTMLElement | undefined): { l: num
 export interface PillOption<T extends string> {
   value: T
   label: string
+  /** A count of new things behind this option. */
+  badge?: number
 }
 
 /**
@@ -113,6 +116,7 @@ export function PillTabs<T extends string>({
             }`}
           >
             {option.label}
+            <CountBadge count={option.badge ?? 0} className="-top-1 -right-0.5" />
           </button>
         )
       })}

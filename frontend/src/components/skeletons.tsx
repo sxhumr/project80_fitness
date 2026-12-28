@@ -71,7 +71,7 @@ export function SettingsSkeleton() {
   return (
     <div className="flex flex-col gap-5 px-5 pt-6 pb-8">
       <Title />
-      {[84, 82, 196, 82, 139, 139].map((h, i) => (
+      {[84, 82, 196, 139, 139, 139].map((h, i) => (
         <Bone key={i} className="w-full rounded-[20px]" height={h} />
       ))}
     </div>

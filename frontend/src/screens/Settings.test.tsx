@@ -9,6 +9,11 @@ import { DisplayNameSettings } from './settings/DisplayNameSettings'
 import { TargetWeightSettings } from './settings/TargetWeightSettings'
 
 const settings = { targetWeight: 72, timeZone: 'UTC' }
+const GETS: Record<string, unknown> = {
+  '/api/settings': settings,
+  '/api/notifications': { unread: 0, items: [] },
+  '/api/partners': { partner: null, invited: null, invitations: [], reviewing: [] },
+}
 let answer: (body: unknown) => Response | Promise<Response>
 const puts = vi.fn()
 
@@ -21,7 +26,7 @@ beforeAll(() => {
 beforeEach(() => {
   puts.mockClear()
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
-    if (init.method !== 'PUT') return Promise.resolve(Response.json(url === '/api/settings' ? settings : {}))
+    if (init.method !== 'PUT') return Promise.resolve(Response.json(GETS[url] ?? {}))
     const body: unknown = JSON.parse(init.body as string)
     puts(url, body)
     return Promise.resolve(answer(body))
