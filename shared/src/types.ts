@@ -1,3 +1,5 @@
+import type { ExcuseStatus } from './excuses.js'
+
 export type DateStr = string // YYYY-MM-DD, local
 export type Week = 1 | 2 | 3 | 4 | 5 | 6
 export type SessionKind = 'strengthA' | 'strengthB' | 'cardio' | 'home' | 'adventure'
@@ -28,6 +30,8 @@ export interface SessionLog {
   note?: string
   source: 'manual' | 'health'
   verified: boolean
+  /** Set on a missed workout that an accountability partner reviews. Never part of a backup. */
+  review?: ExcuseStatus
 }
 
 export interface BonusWalk {
