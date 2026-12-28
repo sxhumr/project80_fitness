@@ -17,7 +17,9 @@ import type {
   ImportRequest,
   ImportResult,
   LogSessionRequest,
+  LeaderboardRow,
   Me,
+  ProfileRequest,
   ProgressData,
   RestoreResult,
   SessionDetail,
@@ -36,6 +38,7 @@ export const keys = {
   progress: ['progress'] as const,
   badges: ['badges'] as const,
   settings: ['settings'] as const,
+  leaderboard: ['leaderboard'] as const,
 }
 
 /** After any write the server recalculates XP, rank and badges, so every game view is refetched. */
@@ -110,6 +113,32 @@ export const useProgress = () =>
 export const useBadges = () => useQuery({ queryKey: keys.badges, queryFn: () => api<BadgesData>('/badges') })
 export const useSettings = () =>
   useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>('/settings') })
+
+/**
+ * Everyone's XP changes on the server, so this asks again every 5 seconds. React Query pauses that while the
+ * browser tab is hidden and stops it when the leaderboard closes. The old rows stay up during a refresh.
+ */
+export const useLeaderboard = () =>
+  useQuery({
+    queryKey: keys.leaderboard,
+    queryFn: () => api<LeaderboardRow[]>('/leaderboard'),
+    staleTime: 0,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+  })
+
+/** Saves the display name and leaderboard choice, which are part of who is signed in. */
+export function useSaveProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ProfileRequest) => api<Me>('/profile', 'PUT', body),
+    onSuccess: (me) => {
+      qc.setQueryData(keys.me, me)
+      return qc.invalidateQueries({ queryKey: keys.leaderboard })
+    },
+  })
+}
 
 /** A write that refreshes every game view when it succeeds. */
 function useGameMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {

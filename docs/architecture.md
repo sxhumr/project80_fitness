@@ -18,7 +18,7 @@ shared/     Pure TypeScript: the game rules from the build brief, plus API types
 backend/    Express 5 API
   src/routes/       HTTP only: parse params and bodies with Zod, call a service, send JSON
   src/services/     Use cases (game.ts, auth.ts) and pure read models (views.ts)
-  src/repositories/ Drizzle queries, always scoped to one account
+  src/repositories/ Drizzle queries scoped to one account, except leaderboard.ts
   src/db/           Schema, client, migration runner; SQL migrations in drizzle/
   src/http/         Errors, auth and demo guards, request schemas
   src/app.ts        createApp(): the Express app without listen()
@@ -40,7 +40,7 @@ frontend/   React 19, Vite, Tailwind 4, React Router, TanStack Query
 phone ──► frontend (Vite dev server or Vercel static)
             │  /api/*  (Vite proxy locally, Vercel rewrite in production: same origin, so the cookie stays first-party)
             ▼
-          backend  helmet → json → requireJson → /auth → requireAuth → blockDemoWrites → game routes
+          backend  helmet → json → requireJson → /auth → requireAuth → blockDemoWrites → routes
                                                                                          │
                                                        service: load account rows ──► shared rules ──► response
                                                                  write in one batch
@@ -57,5 +57,11 @@ All dates are `YYYY-MM-DD` strings. The server runs in UTC, so "today" comes fro
 - A check-in is open (evening of the week's last day), not already submitted, and has a reason for every unfinished session and nothing else.
 - A boss attempt is in its week, matches the boss's type, and is judged against results from before it.
 - A restore is a valid version 1 backup; it replaces the account's rows in one atomic batch.
+
+## Leaderboard
+
+`GET /api/leaderboard` is the only read across accounts. `repositories/leaderboard.ts` selects players who opted in and only the columns the XP rules need. The service builds rows of name, status and XP, and a strict schema refuses anything else before it is sent. A demo session never reaches that repository: it gets fixed fictional rows plus the demo player.
+
+Other people's changes arrive by polling, because Vercel can run several copies of the backend that share no memory.
 
 Decisions and their reasons are in [`decisions/`](decisions/).

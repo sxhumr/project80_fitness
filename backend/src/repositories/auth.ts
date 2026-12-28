@@ -1,9 +1,18 @@
-import { and, desc, eq, isNull, lt } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, ne, notExists } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import type { ConsentDecision } from '@project80/shared'
 import type { Db } from '../db/client.js'
 import { accounts, authSessions, consents, loginAttempts, settings } from '../db/schema.js'
 
 export type Account = typeof accounts.$inferSelect
+
+export interface NewPlayer {
+  username: string
+  passwordHash: string
+  timeZone: string
+  displayName: string | null
+  displayNameKey: string | null
+}
 
 /** Accounts, login sessions and login rate limits. */
 export function authRepository(db: Db) {
@@ -32,6 +41,57 @@ export function authRepository(db: Db) {
         .insert(settings)
         .values({ accountId: account.id, timeZone: input.timeZone, fixedToday: input.fixedToday ?? null })
       return account
+    },
+
+    /** Creates every player with their settings, or none of them. */
+    async createPlayers(players: NewPlayer[]): Promise<void> {
+      await db.transaction(async (tx) => {
+        for (const { timeZone, ...player } of players) {
+          const [account] = await tx
+            .insert(accounts)
+            .values({ ...player, role: 'player' })
+            .returning({ id: accounts.id })
+          if (!account) throw new Error('Account was not created')
+          await tx.insert(settings).values({ accountId: account.id, timeZone })
+        }
+      })
+    },
+
+    /** Usernames and display name keys already in use. */
+    async listNames(): Promise<{ username: string; displayNameKey: string | null }[]> {
+      return db
+        .select({ username: accounts.username, displayNameKey: accounts.displayNameKey })
+        .from(accounts)
+    },
+
+    /**
+     * Saves the display name and leaderboard choice. Returns false when someone else has the name: the check
+     * and the write are one statement, so two people cannot take it at the same moment.
+     */
+    async saveProfile(
+      accountId: number,
+      profile: { displayName: string | null; displayNameKey: string | null; showOnLeaderboard: boolean },
+    ): Promise<boolean> {
+      const other = alias(accounts, 'other')
+      const free =
+        profile.displayNameKey === null
+          ? undefined
+          : notExists(
+              db
+                .select({ id: other.id })
+                .from(other)
+                .where(and(eq(other.displayNameKey, profile.displayNameKey), ne(other.id, accountId))),
+            )
+      const saved = await db
+        .update(accounts)
+        .set(profile)
+        .where(and(eq(accounts.id, accountId), free))
+        .returning({ id: accounts.id })
+      return saved.length === 1
+    },
+
+    async hideFromLeaderboard(accountId: number): Promise<void> {
+      await db.update(accounts).set({ showOnLeaderboard: false }).where(eq(accounts.id, accountId))
     },
 
     async setPassword(accountId: number, passwordHash: string): Promise<void> {
@@ -89,7 +149,7 @@ export function authRepository(db: Db) {
       await db.delete(loginAttempts).where(lt(loginAttempts.windowStartedAt, before))
     },
 
-    /** The latest answer: the account's own for the owner, the session's for a demo visitor. */
+    /** The latest answer: the account's own for a player, the session's for a demo visitor. */
     async latestConsent(accountId: number, sessionId: string | null) {
       return db.query.consents.findFirst({
         where: and(

@@ -4,7 +4,7 @@ import type { MissReason, SetEntry } from '@project80/shared'
 import type { SessionDetails } from '@project80/shared'
 
 /**
- * Every game table is keyed by account, so the owner's data and the demo's never mix.
+ * Every game table is keyed by account, so one person's data and another's never mix.
  * XP, rank, badges and records are not stored: they are calculated from these rows on every read.
  */
 
@@ -13,7 +13,12 @@ export const accounts = sqliteTable('accounts', {
   username: text('username').notNull().unique(),
   /** Null for the demo account, which cannot sign in with a password. */
   passwordHash: text('password_hash'),
-  role: text('role', { enum: ['owner', 'demo'] }).notNull(),
+  role: text('role', { enum: ['owner', 'player', 'demo'] }).notNull(),
+  /** The name on the leaderboard. Null until one is seeded or chosen in Settings. */
+  displayName: text('display_name'),
+  /** The display name folded for comparison, so "Sam" and "sam" cannot both be taken. */
+  displayNameKey: text('display_name_key').unique(),
+  showOnLeaderboard: integer('show_on_leaderboard', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
@@ -141,7 +146,7 @@ export const checkIns = sqliteTable(
 
 /**
  * Each answer to the cookie and data policy, kept as a record of who agreed to which version and when.
- * The owner's answers belong to the account. A demo visitor's answer belongs to their session and is
+ * A player's answers belong to the account. A demo visitor's answer belongs to their session and is
  * deleted with it, because the demo account is shared by everyone who tries it.
  */
 export const consents = sqliteTable('consents', {

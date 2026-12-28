@@ -27,7 +27,8 @@ The screenshots come from the read-only demo, a fictional player frozen on day 2
   - **Adventure day:** activity, minutes, distance and a note.
 - **The game layer.** Six bosses, seven badges, personal records, a rank-up screen and the "pot" for skipped sessions. Every boss screen says "Stop if anything hurts."
 - **Progress you can trust.** Weekly average weight, a forecast clearly labelled as an estimate, a warning (never a reward) if weight drops too fast, waist, records and XP by week.
-- **Your data stays yours.** One owner account, a JSON backup and restore, and no personal numbers in the code: target weight and time zone are settings.
+- **Your data stays yours.** Private accounts created by whoever runs the app, a JSON backup and restore, and no personal numbers in the code: target weight and time zone are settings.
+- **A leaderboard you opt in to.** Name, status and XP of the players who chose to appear, refreshed every 5 seconds while it is open. Off by default.
 - **A demo for visitors.** A separate account with fictional data. The server refuses all of its writes.
 
 ## Try it
@@ -41,6 +42,7 @@ Open **[project80-nine.vercel.app](https://project80-nine.vercel.app)** and pres
 | Milestone 1: baseline, today screen, logging (past dates and undo), strength log, weight, backup and restore                          | Done                 |
 | Milestone 2: run timer, home circuit, adventure form, XP and rank-up screens, campaign map, badges, bosses, check-in, progress charts | Done                 |
 | Login, read-only demo, Vercel and Turso setup                                                                                         | Done, live on Vercel |
+| Seeded player accounts and the leaderboard                                                                                            | Done                 |
 | Offline support and installing as an app                                                                                              | Planned              |
 | Apple Health import                                                                                                                   | Planned              |
 | Partner accounts: verification, "too sore" decisions, challenges                                                                      | Planned              |
@@ -84,9 +86,13 @@ npm install
 cp backend/.env.example backend/.env       # defaults use a local SQLite file
 npm run setup                              # builds shared/ and creates the database
 npm run owner:create -w @project80/backend # prompts for a username and password (12+ characters)
+cp backend/users.seed.example.json backend/users.seed.json # optional: edit it, then create the players
+npm run users:seed -w @project80/backend
 npm run demo:seed -w @project80/backend    # optional: the read-only demo account
 npm run dev                                # API on :8080, app on http://localhost:5173
 ```
+
+`users.seed.json` holds real passwords, so it is git-ignored. Running the seed again adds new players and leaves existing ones alone. To reset a password: `npm run users:seed -w @project80/backend -- --reset-password <username>`.
 
 ### On your phone over home Wi-Fi
 
@@ -129,14 +135,14 @@ Two Vercel projects deploy from this one repository, with a Turso database behin
    - The other rewrite serves `index.html` for every route, so direct links and refreshes work.
 5. **Check.** `https://<frontend>/api/health` should answer `{"ok":true}`, then sign in.
 
-With the GitHub repository connected, every push to `main` redeploys both projects. Run `npm run db:migrate` again whenever `backend/drizzle/` gains a migration. The app never migrates on its own. Secrets go in Vercel's environment settings only: the frontend has no `VITE_` variables, so nothing secret can reach the browser.
+With the GitHub repository connected, every push to `main` redeploys both projects. Run `npm run db:migrate` again whenever `backend/drizzle/` gains a migration, **before** the code that needs it deploys. The app never migrates on its own. Secrets go in Vercel's environment settings only: the frontend has no `VITE_` variables, so nothing secret can reach the browser.
 
 ## Key decisions
 
 - **XP is never stored.** It is calculated from the logs on every read, as the brief asked, which makes undo, restore and repeated logs safe by construction.
 - **Dates are strings in the player's time zone.** The server runs in UTC, so "today" comes from the time zone saved in settings. Otherwise a session logged at 00:30 in South Africa would land on the wrong day.
 - **libSQL instead of a SQLite file.** Vercel has no persistent disk, and the same driver runs a local file during development.
-- **The demo is a separate account, not a flag.** Every query is scoped by account, and middleware refuses writes, so the demo can't reach the owner's data even through a bug in a screen.
+- **The demo is a separate account, not a flag.** Every query is scoped by account, and middleware refuses writes, so the demo can't reach a player's data even through a bug in a screen.
 - **The rules sit beside the UI, not inside it.** Components render what the API returns; the run timer is a pure, tested module.
 
 ## Privacy
@@ -147,7 +153,8 @@ The repository holds no personal data: seeds, tests and screenshots use fictiona
 
 ## Limitations
 
-- **One player.** No partner accounts or sign-up yet, and a username lock after five wrong passwords can keep the owner out for 15 minutes.
+- **No sign-up.** Players are seeded from a file, and passwords are reset from the command line. A username lock after five wrong passwords can keep a player out for 15 minutes.
+- **XP is self-reported.** Someone can log sessions they did not do, so the leaderboard is for friends, not prizes.
 - **Online only.** No offline support or installable app yet.
 - **One season.** Season 1 is built in. Cardio King and Iron Will need 10 cardio and 20 strength sessions, and Season 1 has 6 and 11, so for now they only show progress.
 - **Some rules are assumptions** from the brief: sets by level, boss win conditions, one record per exercise per week, and the check-in opening at 17:00.

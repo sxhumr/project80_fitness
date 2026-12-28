@@ -68,15 +68,18 @@ export interface Now {
 
 export const BASELINE_PREFIX = 'baseline:'
 
-export function allPerformances(r: GameRecords): Performance[] {
+/** The parts of an account's records that decide its XP. */
+export type XpRecords = Pick<GameRecords, 'logs' | 'walks' | 'performances' | 'bossWins'>
+
+export function allPerformances(r: Pick<XpRecords, 'logs' | 'performances'>): Performance[] {
   return [...r.performances, ...performancesFromLogs(r.logs)]
 }
 
-export function eventsOf(r: GameRecords): XpEvent[] {
+export function eventsOf(r: XpRecords): XpEvent[] {
   return xpEvents({ logs: r.logs, walks: r.walks, performances: allPerformances(r), bossWins: r.bossWins })
 }
 
-const sumXp = (events: XpEvent[]) => events.reduce((s, e) => s + e.xp, 0)
+export const sumXp = (events: XpEvent[]) => events.reduce((s, e) => s + e.xp, 0)
 
 export function rankInfo(xp: number): RankInfo {
   const { rank, next, toNext } = rankFor(xp)

@@ -2,9 +2,17 @@ import { Handoff } from '../components/motion/Handoff'
 import { SettingsSkeleton } from '../components/skeletons'
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
-import type { RestoreResult, Settings as SettingsValues } from '@project80/shared'
+import type { Me, RestoreResult, Settings as SettingsValues } from '@project80/shared'
 import { errorMessage } from '../api/client'
-import { fetchBackup, useLogout, useMe, useRestore, useSaveSettings, useSettings } from '../api/queries'
+import {
+  fetchBackup,
+  useLogout,
+  useMe,
+  useRestore,
+  useSaveProfile,
+  useSaveSettings,
+  useSettings,
+} from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
 import { HoldToConfirm } from '../components/motion/HoldToConfirm'
 import { Button, ButtonLink, Card, Field, H1, H2, Page, Status } from '../components/ui'
@@ -35,6 +43,7 @@ function View({ settings }: { settings: SettingsValues }) {
     <div className="flex flex-col gap-4 px-5 pt-6 pb-8">
       <H1>Settings</H1>
       <PlayerForm settings={settings} />
+      {me && <LeaderboardForm me={me} />}
       <Card>
         <H2>Baseline</H2>
         <p className="mt-1 text-[15px] text-muted">Day 1 weight, waist, plank and push-ups.</p>
@@ -101,6 +110,61 @@ function PlayerForm({ settings }: { settings: SettingsValues }) {
         {save.error && <Status kind="error">{errorMessage(save.error)}</Status>}
         {save.isSuccess && <Status kind="ok">Saved.</Status>}
         <Button type="submit" variant="ink" disabled={readOnly} busy={save.isPending}>
+          Save
+        </Button>
+      </form>
+    </Card>
+  )
+}
+
+function LeaderboardForm({ me }: { me: Me }) {
+  const save = useSaveProfile()
+  const [name, setName] = useState(me.displayName ?? '')
+  const [show, setShow] = useState(me.showOnLeaderboard)
+
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault()
+    save.mutate(
+      { displayName: name.trim() === '' ? null : name, showOnLeaderboard: show },
+      { onSuccess: (saved) => setName(saved.displayName ?? '') },
+    )
+  }
+
+  return (
+    <Card>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <H2>Leaderboard</H2>
+        <Field
+          id="display-name"
+          label="Display name"
+          value={name}
+          maxLength={30}
+          onChange={(e) => setName(e.target.value)}
+          hint="Must be different from your username."
+          autoComplete="nickname"
+          spellCheck={false}
+        />
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-[16px]">
+          <input
+            type="checkbox"
+            className="h-6 w-6 shrink-0 accent-jacaranda"
+            checked={show}
+            disabled={me.readOnly}
+            onChange={(e) => setShow(e.target.checked)}
+          />
+          Show me on the leaderboard
+        </label>
+        <p className="text-[14px] text-muted">
+          Other signed-in users then see your display name, status and XP, and nothing else.
+        </p>
+        {save.error && <Status kind="error">{errorMessage(save.error)}</Status>}
+        {save.isSuccess && <Status kind="ok">Saved.</Status>}
+        <Button
+          type="submit"
+          variant="ink"
+          disabled={me.readOnly || (show && name.trim() === '')}
+          busy={save.isPending}
+        >
           Save
         </Button>
       </form>

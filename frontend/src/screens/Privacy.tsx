@@ -30,16 +30,17 @@ export function Privacy() {
         </div>
 
         <p className="text-[17px]">
-          Project 80 is a personal fitness app with one owner account and a public, read-only demo. This page
-          lists everything it stores, where, and for how long.
+          Project 80 is a private fitness app for a small group of players, with a public, read-only demo.
+          Accounts are created by the person who runs it; there is no public sign-up. This page lists
+          everything it stores, where, and for how long.
         </p>
 
         <Section title="Cookies">
           <p>
             The app sets one cookie, <code>__Host-p80_session</code>, which keeps you signed in. Your browser
             sends it only to this site, scripts on the page cannot read it, and it travels only over HTTPS. It
-            expires after {RETENTION.ownerSessionDays} days for the owner and {RETENTION.demoSessionHours}{' '}
-            hours for the demo, or as soon as you sign out.
+            expires after {RETENTION.ownerSessionDays} days for players and {RETENTION.demoSessionHours} hours
+            for the demo, or as soon as you sign out.
           </p>
           <p>
             This cookie is essential: the app cannot work without it. That is why declining the policy signs
@@ -55,7 +56,7 @@ export function Privacy() {
           </p>
         </Section>
 
-        <Section title="What the app stores about the owner">
+        <Section title="What the app stores about you">
           <ul className="list-disc pl-5">
             <li>
               Your username, and your password as an Argon2id hash. The password itself is never stored.
@@ -68,6 +69,7 @@ export function Privacy() {
               weekly check-ins.
             </li>
             <li>Your settings: target weight and time zone.</li>
+            <li>Your display name, if you have one, and whether you appear on the leaderboard.</li>
             <li>Your answers to this policy, with the version and the date.</li>
           </ul>
           <p>
@@ -108,15 +110,23 @@ export function Privacy() {
 
         <Section title="Who can see it">
           <p>
-            Only the owner, after signing in. Nothing is shared or sold, and nothing is sent to analytics or
-            advertising services.
+            Your training data is shown only to you, after signing in. The person who runs the app can also
+            reach the database it is stored in.
           </p>
+          <p>
+            <b>The leaderboard is the one exception, and it is off until you turn it on in Settings.</b> While
+            it is on, your display name, status (such as Warrior) and XP are visible to other signed-in users.
+            Your username, weight, measurements and workouts are never shown. Turn it off at any time and you
+            disappear from it. Demo visitors see fictional players only.
+          </p>
+          <p>Nothing is sold, and nothing is sent to analytics or advertising services.</p>
         </Section>
 
         <Section title="Your control">
           <ul className="list-disc pl-5">
             <li>Download all your data as a JSON file at any time: Settings, then Download backup.</li>
             <li>Change or delete measurements, and undo any session, walk, boss attempt or check-in.</li>
+            <li>Join or leave the leaderboard, or change your display name, in Settings.</li>
             <li>Signing out ends the session and removes its record.</li>
           </ul>
         </Section>

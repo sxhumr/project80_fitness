@@ -45,6 +45,10 @@ export function ConsentDialog({ version }: { version: string }) {
           Project 80 uses one essential cookie to keep you signed in, and stores your training data in its
           database. No analytics, no ads, no tracking.
         </p>
+        <p>
+          There is a leaderboard, and you are not on it unless you choose to be. If you join, other signed-in
+          users see your display name, status and XP.
+        </p>
         <p className="text-[15px] text-muted">
           The app cannot work without the cookie, so declining signs you out.
         </p>

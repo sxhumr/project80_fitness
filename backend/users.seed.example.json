@@ -1,0 +1,13 @@
+[
+  {
+    "username": "player-one",
+    "password": "replace-this-password-1",
+    "timeZone": "Africa/Johannesburg",
+    "displayName": "Koppie Climber"
+  },
+  {
+    "username": "player-two",
+    "password": "replace-this-password-2",
+    "timeZone": "Africa/Johannesburg"
+  }
+]

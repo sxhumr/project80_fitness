@@ -1,6 +1,6 @@
 # 0003: One owner account, cookie sessions, and a read-only demo account
 
-- Status: accepted
+- Status: accepted; the single owner account is superseded by [0004](0004-seeded-players-and-leaderboard.md)
 - Date: 2026-12-23
 
 ## Context

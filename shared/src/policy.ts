@@ -3,7 +3,7 @@
  * same numbers, so the policy cannot drift from what the server does. Change POLICY_VERSION whenever the
  * policy's meaning changes: every account is asked to accept the new version at its next sign-in.
  */
-export const POLICY_VERSION = '2026-12-23'
+export const POLICY_VERSION = '2026-12-28'
 
 export const RETENTION = {
   ownerSessionDays: 30,

@@ -6,10 +6,13 @@ import { errorHandler, notFoundHandler } from './http/errors.js'
 import { authed, blockDemoWrites, noStore, requireAuth, requireJson } from './http/middleware.js'
 import { authRepository } from './repositories/auth.js'
 import { gameRepository } from './repositories/game.js'
+import { leaderboardRepository } from './repositories/leaderboard.js'
 import { authRoutes } from './routes/auth.js'
 import { gameRoutes } from './routes/game.js'
+import { leaderboardRoutes } from './routes/leaderboard.js'
 import { authService } from './services/auth.js'
 import { gameService } from './services/game.js'
+import { leaderboardService } from './services/leaderboard.js'
 
 export interface AppDeps {
   db: Db
@@ -40,6 +43,8 @@ export function createApp({ db, config, now = () => new Date(), log = console.er
   api.use(requireJson)
   api.use('/auth', authRoutes(auth, config.cookieSecure))
   api.use(requireAuth(auth, config.cookieSecure), blockDemoWrites)
+  const leaderboard = leaderboardService(leaderboardRepository(db), (id) => gameRepository(db, id))
+  api.use(leaderboardRoutes(auth, leaderboard))
   api.use(gameRoutes((res) => gameService(gameRepository(db, authed(res).account.id), now)))
 
   app.use('/api', api)

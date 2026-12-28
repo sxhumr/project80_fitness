@@ -7,6 +7,9 @@ design/
 .env.*
 !.env.example
 
+# Real usernames and passwords for npm run users:seed
+users.seed.json
+
 # Local databases and backups
 *.db
 *.db-journal
