@@ -15,6 +15,11 @@ import { Privacy } from './screens/Privacy'
 import { Progress } from './screens/Progress'
 import { Run } from './screens/Run'
 import { Settings } from './screens/Settings'
+import { BackupSettings } from './screens/settings/BackupSettings'
+import { DisplayNameSettings } from './screens/settings/DisplayNameSettings'
+import { PasswordSettings } from './screens/settings/PasswordSettings'
+import { TargetWeightSettings } from './screens/settings/TargetWeightSettings'
+import { TimeZoneSettings } from './screens/settings/TimeZoneSettings'
 import { Strength } from './screens/Strength'
 import { Today } from './screens/Today'
 
@@ -37,6 +42,13 @@ export const router = createBrowserRouter([
       { path: '/check-in/:week', element: <CheckIn /> },
       { path: '/progress', element: <Progress /> },
       { path: '/settings', element: <Settings /> },
+      { path: '/settings/profile', element: <DisplayNameSettings /> },
+      { path: '/settings/target-weight', element: <TargetWeightSettings /> },
+      { path: '/settings/time-zone', element: <TimeZoneSettings /> },
+      { path: '/settings/baseline', element: <Baseline inSettings /> },
+      { path: '/settings/backup', element: <BackupSettings /> },
+      { path: '/settings/privacy', element: <Privacy back="/settings" /> },
+      { path: '/settings/password', element: <PasswordSettings /> },
       { path: '/import', element: <Import /> },
     ],
   },
