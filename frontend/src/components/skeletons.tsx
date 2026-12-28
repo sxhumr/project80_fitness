@@ -69,11 +69,22 @@ export function ListSkeleton({ rows, rowHeight }: { rows: number; rowHeight: num
 
 export function SettingsSkeleton() {
   return (
-    <div className="flex flex-col gap-4 px-5 pt-6 pb-8">
+    <div className="flex flex-col gap-5 px-5 pt-6 pb-8">
       <Title />
-      {[330, 140, 200].map((h, i) => (
+      {[84, 82, 196, 82, 139, 139].map((h, i) => (
         <Bone key={i} className="w-full rounded-[20px]" height={h} />
       ))}
+    </div>
+  )
+}
+
+/** A settings page with one form. */
+export function FormSkeleton() {
+  return (
+    <div className="flex flex-col gap-4 px-5 pt-2 pb-8">
+      <Title />
+      <Bone className="h-[76px] w-full rounded-xl" />
+      <Bone className="h-12 w-full rounded-2xl" />
     </div>
   )
 }

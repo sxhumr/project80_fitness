@@ -3,7 +3,8 @@ import { MIN_PASSWORD_LENGTH } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useChangePassword } from '../api/queries'
 import { PasswordField } from './PasswordField'
-import { Button, Card, H2, Status } from './ui'
+import { useUnsavedChanges } from '../lib/useUnsavedChanges'
+import { Button, Status } from './ui'
 
 export function PasswordForm({ username }: { username: string }) {
   const change = useChangePassword()
@@ -11,6 +12,8 @@ export function PasswordForm({ username }: { username: string }) {
   const [next, setNext] = useState('')
   const [repeat, setRepeat] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+
+  const { dialog } = useUnsavedChanges(Boolean(current || next || repeat))
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
@@ -37,9 +40,9 @@ export function PasswordForm({ username }: { username: string }) {
   }
 
   return (
-    <Card>
-      <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
-        <H2>Password</H2>
+    <>
+      {dialog}
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {/* Tells password managers which account to update. */}
         <input type="text" autoComplete="username" value={username} readOnly hidden />
         <PasswordField
@@ -74,6 +77,6 @@ export function PasswordForm({ username }: { username: string }) {
           Change password
         </Button>
       </form>
-    </Card>
+    </>
   )
 }

@@ -19,10 +19,10 @@ const VERSION_DATE = new Intl.DateTimeFormat('en-GB', {
 }).format(new Date(`${POLICY_VERSION}T00:00:00Z`))
 
 /** The cookie and data policy. Public, so it can be read before signing in. */
-export function Privacy() {
+export function Privacy({ back = '/' }: { back?: string }) {
   return (
     <Page>
-      <TopBar back="/" />
+      <TopBar back={back} />
       <article className="flex flex-col gap-6 px-5 pt-2 pb-10">
         <div>
           <H1>Cookie and data policy</H1>
@@ -124,7 +124,7 @@ export function Privacy() {
 
         <Section title="Your control">
           <ul className="list-disc pl-5">
-            <li>Download all your data as a JSON file at any time: Settings, then Download backup.</li>
+            <li>Download all your data as a JSON file at any time: Settings, then Backup and restore.</li>
             <li>Change or delete measurements, and undo any session, walk, boss attempt or check-in.</li>
             <li>Join or leave the leaderboard, or change your display name, in Settings.</li>
             <li>Signing out ends the session and removes its record.</li>

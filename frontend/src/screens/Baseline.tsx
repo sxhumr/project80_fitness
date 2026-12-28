@@ -7,13 +7,16 @@ import { errorMessage } from '../api/client'
 import { useGameState, useProgress, useSaveBaseline } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
 import { Button, Field, H1, Page, Status, TopBar } from '../components/ui'
+import { useBack } from '../lib/useBack'
+import { useUnsavedChanges } from '../lib/useUnsavedChanges'
 
-export function Baseline() {
+/** Opened from Today at /baseline, or from Settings, where Back and saving return to Settings. */
+export function Baseline({ inSettings = false }: { inSettings?: boolean }) {
   const progress = useProgress()
   const state = useGameState()
   return (
     <Page>
-      <TopBar />
+      <TopBar back={inSettings ? '/settings' : '/'} />
       <Handoff
         data={
           progress.data && state.data
@@ -25,7 +28,7 @@ export function Baseline() {
         skeleton={<BaselineSkeleton />}
         label="your baseline"
       >
-        {(d) => <BaselineForm existing={d.baseline} today={d.today} />}
+        {(d) => <BaselineForm existing={d.baseline} today={d.today} inSettings={inSettings} />}
       </Handoff>
     </Page>
   )
@@ -34,20 +37,28 @@ export function Baseline() {
 function BaselineForm({
   existing,
   today,
+  inSettings,
 }: {
   existing: (BaselineValues & { date?: string }) | null
   today: string
+  inSettings: boolean
 }) {
   const readOnly = useReadOnly()
   const save = useSaveBaseline()
   const navigate = useNavigate()
-  const [date, setDate] = useState(existing?.date ?? START)
-  const [v, setV] = useState({
+  const backToSettings = useBack('/settings')
+  const saved = {
     weight: existing?.weight.toString() ?? '',
     waist: existing?.waist.toString() ?? '',
     plank: existing?.plank.toString() ?? '',
     pushUps: existing?.pushUps.toString() ?? '',
-  })
+  }
+  const savedDate = existing?.date ?? START
+  const [date, setDate] = useState(savedDate)
+  const [v, setV] = useState(saved)
+  const { dialog, leave } = useUnsavedChanges(
+    date !== savedDate || (Object.keys(saved) as (keyof typeof saved)[]).some((k) => v[k] !== saved[k]),
+  )
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) =>
     setV((s) => ({ ...s, [k]: e.target.value }))
   const complete = Object.values(v).every((x) => x !== '')
@@ -62,12 +73,13 @@ function BaselineForm({
         plank: Number(v.plank),
         pushUps: Number(v.pushUps),
       },
-      { onSuccess: () => void navigate('/') },
+      { onSuccess: () => leave(() => (inSettings ? backToSettings() : void navigate('/'))) },
     )
   }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 px-5 pt-2 pb-8">
+      {dialog}
       <H1>Baseline</H1>
       <p className="text-[16px] text-muted">
         Measured on day 1. It earns no XP, but every record and the final boss are measured against it.
