@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PasswordForm } from './PasswordForm'
 
@@ -12,7 +13,9 @@ beforeEach(() => {
   })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <PasswordForm username="ann" />
+      <RouterProvider
+        router={createMemoryRouter([{ path: '/', element: <PasswordForm username="ann" /> }])}
+      />
     </QueryClientProvider>,
   )
 })
