@@ -13,10 +13,14 @@ import {
   type ConsentRequest,
   type ImportApplyRequest,
   type ImportRequest,
+  RANKS,
+  type LeaderboardRow,
   type LogSessionRequest,
+  type ProfileRequest,
   type Settings,
   type Week,
 } from '@project80/shared'
+import { displayName } from '../services/names.js'
 
 export const dateStr = z.string().refine(isDateStr, 'Use a real date written as YYYY-MM-DD')
 export const week = z.coerce
@@ -101,6 +105,20 @@ export const settingsSchema = z.strictObject({
   targetWeight: weight.nullable(),
   timeZone: z.string().min(1).max(64).refine(isValidTimeZone, 'Unknown time zone'),
 }) satisfies z.ZodType<Settings>
+
+export const profileSchema = z.strictObject({
+  displayName: displayName.nullable(),
+  showOnLeaderboard: z.boolean(),
+}) satisfies z.ZodType<ProfileRequest>
+
+/** Checked before sending: a row with any other field fails instead of leaking it. */
+export const leaderboardSchema = z.array(
+  z.strictObject({
+    name: z.string().min(1),
+    status: z.enum(RANKS.map((r) => r.name)),
+    xp: z.number().int().min(0),
+  }),
+) satisfies z.ZodType<LeaderboardRow[]>
 
 const source = z.enum(['manual', 'health'])
 

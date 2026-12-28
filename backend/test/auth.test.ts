@@ -23,6 +23,8 @@ const DATA_ENDPOINTS: [string, string][] = [
   ['delete', '/api/check-ins/1'],
   ['get', '/api/progress'],
   ['get', '/api/badges'],
+  ['get', '/api/leaderboard'],
+  ['put', '/api/profile'],
   ['get', '/api/settings'],
   ['put', '/api/settings'],
   ['get', '/api/backup'],
