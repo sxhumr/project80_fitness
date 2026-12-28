@@ -94,8 +94,12 @@ export function authRepository(db: Db) {
       await db.update(accounts).set({ showOnLeaderboard: false }).where(eq(accounts.id, accountId))
     },
 
+    /** Replaces the password and signs out every device, both or neither. */
     async setPassword(accountId: number, passwordHash: string): Promise<void> {
-      await db.update(accounts).set({ passwordHash }).where(eq(accounts.id, accountId))
+      await db.batch([
+        db.update(accounts).set({ passwordHash }).where(eq(accounts.id, accountId)),
+        db.delete(authSessions).where(eq(authSessions.accountId, accountId)),
+      ])
     },
 
     async deleteAccount(accountId: number): Promise<void> {
@@ -120,10 +124,6 @@ export function authRepository(db: Db) {
 
     async deleteSession(id: string): Promise<void> {
       await db.delete(authSessions).where(eq(authSessions.id, id))
-    },
-
-    async deleteSessionsFor(accountId: number): Promise<void> {
-      await db.delete(authSessions).where(eq(authSessions.accountId, accountId))
     },
 
     async deleteExpiredSessions(now: Date): Promise<void> {

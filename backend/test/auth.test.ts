@@ -33,6 +33,7 @@ const DATA_ENDPOINTS: [string, string][] = [
   ['post', '/api/import/apply'],
   ['get', '/api/auth/me'],
   ['post', '/api/auth/consent'],
+  ['put', '/api/auth/password'],
   ['post', '/api/auth/logout'],
 ]
 

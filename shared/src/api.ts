@@ -260,6 +260,11 @@ export interface LeaderboardRow {
   xp: number
 }
 
+export interface ChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
+}
+
 export interface ProfileRequest {
   displayName: string | null
   showOnLeaderboard: boolean

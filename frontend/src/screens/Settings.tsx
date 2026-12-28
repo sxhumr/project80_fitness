@@ -15,6 +15,7 @@ import {
 } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
 import { HoldToConfirm } from '../components/motion/HoldToConfirm'
+import { PasswordForm } from '../components/PasswordForm'
 import { Button, ButtonLink, Card, Field, H1, H2, Page, Status } from '../components/ui'
 import { formatLong } from '../lib/format'
 
@@ -52,6 +53,7 @@ function View({ settings }: { settings: SettingsValues }) {
         </ButtonLink>
       </Card>
       <BackupCard />
+      {me && !me.readOnly && <PasswordForm username={me.username} />}
       <Card>
         <H2>Account</H2>
         <p className="mt-1 text-[15px] text-muted">Signed in as {me?.username}.</p>

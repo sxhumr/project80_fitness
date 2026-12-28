@@ -21,3 +21,4 @@ The app holds one person's health data on the public internet. Recruiters should
 
 - The username lock lets someone who knows the username keep the owner out for 15 minutes at a time. That is accepted for a single-user app; a second factor or per-device trust would remove it.
 - Behind Vercel, `req.ip` comes from `X-Forwarded-For` (`TRUST_PROXY=true`). How Vercel fills it when one Vercel project rewrites to another has not been verified yet, so the per-address limit may see a Vercel address rather than the client's. The per-username limit does not depend on it.
+- Passwords travel only over HTTPS: Vercel redirects plain HTTP and sends HSTS, and the server refuses an unencrypted database URL in production. Changing a password in Settings needs the current one, and signs out every other device.

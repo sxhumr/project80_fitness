@@ -13,7 +13,9 @@ import {
   type ConsentRequest,
   type ImportApplyRequest,
   type ImportRequest,
+  MIN_PASSWORD_LENGTH,
   RANKS,
+  type ChangePasswordRequest,
   type LeaderboardRow,
   type LogSessionRequest,
   type ProfileRequest,
@@ -48,6 +50,11 @@ export const loginSchema = z.object({
   username: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(256),
 })
+
+export const changePasswordSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(256),
+  newPassword: z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(256),
+}) satisfies z.ZodType<ChangePasswordRequest>
 
 export const logSessionSchema = z.strictObject({
   status: z.literal('done'),

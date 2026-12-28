@@ -26,7 +26,6 @@ async function resetPassword(username: string | undefined): Promise<void> {
   if (password.length < MIN_PASSWORD_LENGTH)
     throw new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`)
   await repo.setPassword(account.id, await hashPassword(password))
-  await repo.deleteSessionsFor(account.id)
   console.log(`Password reset for ${account.username}. Every signed-in device is signed out.`)
 }
 
