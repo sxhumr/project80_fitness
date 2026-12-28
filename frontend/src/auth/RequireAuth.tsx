@@ -1,5 +1,6 @@
+import { usePrefetchQuery } from '@tanstack/react-query'
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { useMe } from '../api/queries'
+import { gameStateOptions, useMe } from '../api/queries'
 import { ConsentDialog } from '../components/ConsentDialog'
 import { ErrorState, Loading, Page } from '../components/ui'
 
@@ -7,12 +8,7 @@ import { ErrorState, Loading, Page } from '../components/ui'
 export function RequireAuth() {
   const me = useMe()
   const location = useLocation()
-  if (me.isPending)
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    )
+  if (me.isPending) return location.pathname === '/' ? <OpeningToday /> : <Opening />
   if (me.isError)
     return (
       <Page>
@@ -26,6 +22,20 @@ export function RequireAuth() {
       {me.data.consent.required && <ConsentDialog version={me.data.consent.version} />}
     </>
   )
+}
+
+function Opening() {
+  return (
+    <Page>
+      <Loading />
+    </Page>
+  )
+}
+
+/** Fetches Today's data while the session is checked, so the two requests do not wait for each other. */
+function OpeningToday() {
+  usePrefetchQuery(gameStateOptions)
+  return <Opening />
 }
 
 /** True in the public demo. Screens disable their save buttons; the server refuses the writes regardless. */

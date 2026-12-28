@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type {
   Backup,
@@ -110,7 +110,11 @@ export function useLogout() {
   })
 }
 
-export const useGameState = () => useQuery({ queryKey: keys.state, queryFn: () => api<GameState>('/state') })
+export const gameStateOptions = queryOptions({
+  queryKey: keys.state,
+  queryFn: () => api<GameState>('/state'),
+})
+export const useGameState = () => useQuery(gameStateOptions)
 export const useSession = (id: string) =>
   useQuery({ queryKey: keys.session(id), queryFn: () => api<SessionDetail>(`/sessions/${id}`) })
 export const useBoss = (week: Week) =>
@@ -146,9 +150,12 @@ export function useChangePassword() {
   })
 }
 
-/** Asks again while the screen is open and the tab is visible, and when the person comes back to the app. */
+/**
+ * Asks again while the screen is open and the tab is visible, and when the person comes back to the app.
+ * Several components read the same answer, so one that appears just after it arrived does not ask again.
+ */
 const polled = (every: number) =>
-  ({ staleTime: 0, refetchInterval: every, refetchOnWindowFocus: 'always' }) as const
+  ({ staleTime: 4000, refetchInterval: every, refetchOnWindowFocus: 'always' }) as const
 
 export const usePartners = () =>
   useQuery({ queryKey: keys.partners, queryFn: () => api<PartnersData>('/partners'), ...polled(5000) })
