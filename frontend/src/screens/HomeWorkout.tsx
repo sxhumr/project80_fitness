@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import type { SessionDetail } from '@project80/shared'
+import { isYoga, type SessionDetail } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useLogSession } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
@@ -16,6 +16,7 @@ function Circuit({ d }: { d: SessionDetail }) {
   const afterSave = useAfterSave()
   const [date, setDate] = useState(defaultDate(d))
   const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const yoga = isYoga(d.session.kind)
   const names = d.exercises.map((e) => e.name)
   const key = (round: number, name: string) => `${round}:${name}`
   const roundsDone = Array.from({ length: d.rounds }, (_, r) => r + 1).filter((r) =>
@@ -41,7 +42,9 @@ function Circuit({ d }: { d: SessionDetail }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <p className="text-[16px] text-muted">
-        {d.rounds} rounds of the circuit. Tick each move as you go. Rest a minute between rounds.
+        {yoga
+          ? `${d.rounds === 1 ? 'Once through, slowly.' : `${d.rounds} rounds, slowly.`} Tick each pose as you go. Breathe through your nose, and ease out of anything that hurts.`
+          : `${d.rounds} rounds of the circuit. Tick each move as you go. Rest a minute between rounds.`}
       </p>
       {Array.from({ length: d.rounds }, (_, i) => i + 1).map((round) => (
         <Card key={round}>
@@ -74,7 +77,7 @@ function Circuit({ d }: { d: SessionDetail }) {
       <DoneOnField d={d} value={date} onChange={setDate} />
       {log.error && <Status kind="error">{errorMessage(log.error)}</Status>}
       <Button type="submit" disabled={readOnly || !date} busy={log.isPending}>
-        Finish workout
+        {yoga ? 'Finish yoga' : 'Finish workout'}
       </Button>
     </form>
   )

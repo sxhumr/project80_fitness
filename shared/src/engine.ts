@@ -1,6 +1,7 @@
 import type {
   BonusWalk,
   BossWin,
+  Campaign,
   CheckInResult,
   Feel,
   MissReason,
@@ -10,7 +11,7 @@ import type {
   Week,
   XpEvent,
 } from './types.js'
-import { SCHEDULE, weekOf } from './plan.js'
+import { STANDARD, weekOf } from './plan.js'
 
 export const SESSION_XP: Record<SessionKind, number> = {
   strengthA: 25,
@@ -18,6 +19,11 @@ export const SESSION_XP: Record<SessionKind, number> = {
   cardio: 20,
   home: 20,
   adventure: 25,
+  yogaFlow: 25,
+  yogaBalance: 25,
+  yogaRestore: 20,
+  walk: 20,
+  longWalk: 25,
 }
 export const RECORD_XP = 15
 export const WALK_XP = 10
@@ -51,10 +57,10 @@ const isExcused = (log: SessionLog | undefined) =>
   EXCUSED.includes(log.reason) &&
   (!log.review || log.review.state === 'approved' || log.review.state === 'unreviewed')
 
-export function isWeekComplete(week: Week, logs: SessionLog[]): boolean {
+export function isWeekComplete(week: Week, logs: SessionLog[], campaign: Campaign = STANDARD): boolean {
   const byId = new Map(logs.map((l) => [l.id, l]))
   let done = 0
-  for (const s of SCHEDULE.filter((x) => x.week === week)) {
+  for (const s of campaign.schedule.filter((x) => x.week === week)) {
     const log = byId.get(s.id)
     if (log?.status === 'done') done++
     else if (!isExcused(log)) return false
@@ -63,13 +69,16 @@ export function isWeekComplete(week: Week, logs: SessionLog[]): boolean {
 }
 
 /** First result per metric is the baseline. At most one award per metric per week. */
-export function recordEvents(performances: Performance[]): (XpEvent & { metric: string })[] {
+export function recordEvents(
+  performances: Performance[],
+  campaign: Campaign = STANDARD,
+): (XpEvent & { metric: string })[] {
   const best = new Map<string, number>()
   const events = new Map<string, XpEvent & { metric: string }>()
   for (const p of [...performances].sort((a, b) => a.date.localeCompare(b.date))) {
     const previous = best.get(p.metric)
     if (previous === undefined || p.value > previous) best.set(p.metric, p.value)
-    const week = weekOf(p.date)
+    const week = weekOf(p.date, campaign)
     if (previous === undefined || p.value <= previous || !week) continue
     const id = `record-w${week}-${p.metric}`
     events.set(id, { id, label: `Record: ${p.metric}`, xp: RECORD_XP, week, metric: p.metric })
@@ -84,36 +93,45 @@ export interface GameData {
   bossWins: BossWin[]
 }
 
-export function xpEvents({ logs, walks, performances, bossWins }: GameData): XpEvent[] {
+export function xpEvents(
+  { logs, walks, performances, bossWins }: GameData,
+  campaign: Campaign = STANDARD,
+): XpEvent[] {
   const events = new Map<string, XpEvent>()
   const add = (e: XpEvent) => events.set(e.id, e)
-  const scheduled = new Map(SCHEDULE.map((s) => [s.id, s]))
+  const scheduled = new Map(campaign.schedule.map((s) => [s.id, s]))
 
   for (const log of logs) {
     const s = scheduled.get(log.id)
     if (s && log.status === 'done') add({ id: s.id, label: s.kind, xp: SESSION_XP[s.kind], week: s.week })
   }
   for (const w of walks) {
-    const week = weekOf(w.date)
+    const week = weekOf(w.date, campaign)
     if (week && w.minutes >= 20) add({ id: `walk-${w.date}`, label: 'Bonus walk', xp: WALK_XP, week })
   }
-  const records = recordEvents(performances)
+  const records = recordEvents(performances, campaign)
   records.forEach(({ id, label, xp, week }) => add({ id, label, xp, week }))
   for (const b of bossWins) {
     const alreadyPaid = records.some((r) => r.week === b.week && r.metric === b.metric)
     if (!alreadyPaid) add({ id: `boss-w${b.week}`, label: 'Boss defeated', xp: RECORD_XP, week: b.week })
   }
   for (const week of WEEKS) {
-    if (isWeekComplete(week, logs))
+    if (isWeekComplete(week, logs, campaign))
       add({ id: `bonus-w${week}`, label: 'All weekly missions', xp: WEEK_BONUS_XP, week })
   }
   return [...events.values()]
 }
 
-export const totalXp = (data: GameData) => xpEvents(data).reduce((sum, e) => sum + e.xp, 0)
+export const totalXp = (data: GameData, campaign: Campaign = STANDARD) =>
+  xpEvents(data, campaign).reduce((sum, e) => sum + e.xp, 0)
 
-export function checkInResult(week: Week, logs: SessionLog[], feel: Feel): CheckInResult {
-  const ids = new Set(SCHEDULE.filter((s) => s.week === week).map((s) => s.id))
+export function checkInResult(
+  week: Week,
+  logs: SessionLog[],
+  feel: Feel,
+  campaign: Campaign = STANDARD,
+): CheckInResult {
+  const ids = new Set(campaign.schedule.filter((s) => s.week === week).map((s) => s.id))
   const mine = logs.filter((l) => ids.has(l.id))
   if (mine.some((l) => l.status === 'missed' && l.reason === 'ill')) return 'pause'
   if (feel === 'hard' || mine.filter((l) => l.status === 'done').length < 3) return 'repeat'

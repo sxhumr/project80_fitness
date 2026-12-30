@@ -28,7 +28,7 @@ export function Settings() {
 }
 
 function View({ settings, me }: { settings: SettingsValues; me: Me }) {
-  const baselineSaved = useGameState().data?.baselineSaved
+  const game = useGameState().data
   const logout = useLogout()
   const navigate = useNavigate()
   return (
@@ -78,12 +78,14 @@ function View({ settings, me }: { settings: SettingsValues; me: Me }) {
           label="Time zone"
           value={settings.timeZone}
         />
-        <SettingsLink
-          to="/settings/baseline"
-          icon={<path d="M5 21V4l13 4-13 5" />}
-          label="Baseline"
-          value={baselineSaved === undefined ? undefined : baselineSaved ? 'Saved' : 'Not saved'}
-        />
+        {game?.campaign.plan !== 'yoga' && (
+          <SettingsLink
+            to="/settings/baseline"
+            icon={<path d="M5 21V4l13 4-13 5" />}
+            label="Baseline"
+            value={game && (game.baselineSaved ? 'Saved' : 'Not saved')}
+          />
+        )}
       </SettingsGroup>
 
       <LeaderboardSwitch me={me} />

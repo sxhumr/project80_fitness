@@ -3,25 +3,23 @@
  * No database and no HTTP here, so every rule is easy to test. The game rules themselves live in shared.
  */
 import {
-  BOSSES,
-  END,
   EXERCISES,
   KIND_LABEL,
   METRIC,
   METRIC_LABEL,
   PLANK_EXERCISE,
-  SCHEDULE,
   SESSION_XP,
-  START,
   WEEKS,
-  WEEK_INFO,
   addDays,
   adjustmentFor,
   badges,
+  bossFor,
   checkInOpensOn,
   dayNumber,
   forecastEnd,
   isCheckInOpen,
+  isWalk,
+  isYoga,
   levelForWeek,
   losingTooFast,
   performancesFromLogs,
@@ -29,11 +27,14 @@ import {
   planSummary,
   potTotal,
   rankFor,
+  roundsFor,
   runSegments,
   describeRun,
   strengthScore,
   unfinishedSessions,
   volumeFor,
+  walkSegments,
+  weekInfo,
   weekOf,
   weekRange,
   weekdayOf,
@@ -41,6 +42,7 @@ import {
   weightAdvice,
   xpEvents,
   type Baseline,
+  type Campaign,
   type CheckInPreview,
   type DateStr,
   type DayCell,
@@ -71,14 +73,17 @@ export interface Now {
 export const BASELINE_PREFIX = 'baseline:'
 
 /** The parts of an account's records that decide its XP. */
-export type XpRecords = Pick<GameRecords, 'logs' | 'walks' | 'performances' | 'bossWins'>
+export type XpRecords = Pick<GameRecords, 'campaign' | 'logs' | 'walks' | 'performances' | 'bossWins'>
 
 export function allPerformances(r: Pick<XpRecords, 'logs' | 'performances'>): Performance[] {
   return [...r.performances, ...performancesFromLogs(r.logs)]
 }
 
 export function eventsOf(r: XpRecords): XpEvent[] {
-  return xpEvents({ logs: r.logs, walks: r.walks, performances: allPerformances(r), bossWins: r.bossWins })
+  return xpEvents(
+    { logs: r.logs, walks: r.walks, performances: allPerformances(r), bossWins: r.bossWins },
+    r.campaign,
+  )
 }
 
 export const sumXp = (events: XpEvent[]) => events.reduce((s, e) => s + e.xp, 0)
@@ -117,8 +122,8 @@ export function xpChange(before: GameRecords, after: GameRecords): XpChange {
 }
 
 /** The week used for "current" rules: week 1 before the campaign starts and week 6 after it ends. */
-export function effectiveWeek(today: DateStr): Week {
-  return weekOf(today) ?? (today < START ? 1 : 6)
+export function effectiveWeek(today: DateStr, campaign: Campaign): Week {
+  return weekOf(today, campaign) ?? (today < campaign.start ? 1 : 6)
 }
 
 export function levelFor(r: GameRecords, week: Week): Level {
@@ -127,7 +132,7 @@ export function levelFor(r: GameRecords, week: Week): Level {
 
 export function summarize(s: ScheduledSession, r: GameRecords, today: DateStr): SessionSummary {
   const log = r.logs.find((l) => l.id === s.id) ?? null
-  const started = weekRange(s.week).start <= today
+  const started = weekRange(s.week, r.campaign).start <= today
   return {
     ...s,
     title: KIND_LABEL[s.kind],
@@ -138,8 +143,12 @@ export function summarize(s: ScheduledSession, r: GameRecords, today: DateStr): 
 }
 
 /** The days a session may be logged on: any day of its own week, but never in the future. */
-export function allowedDates(week: Week, today: DateStr): { min: DateStr; max: DateStr } | null {
-  const { start, end } = weekRange(week)
+export function allowedDates(
+  week: Week,
+  today: DateStr,
+  campaign: Campaign,
+): { min: DateStr; max: DateStr } | null {
+  const { start, end } = weekRange(week, campaign)
   if (start > today) return null
   return { min: start, max: end < today ? end : today }
 }
@@ -161,12 +170,12 @@ export function readBaseline(r: GameRecords): (Baseline & { date: DateStr }) | n
 }
 
 function weekSummary(week: Week, r: GameRecords, now: Now): WeekSummary {
-  const { start, end } = weekRange(week)
-  const sessions = SCHEDULE.filter((s) => s.week === week).map((s) => summarize(s, r, now.date))
+  const { start, end } = weekRange(week, r.campaign)
+  const sessions = r.campaign.schedule.filter((s) => s.week === week).map((s) => summarize(s, r, now.date))
   const checkIn = r.checkIns.find((c) => c.week === week) ?? null
   return {
     week,
-    ...WEEK_INFO[week],
+    ...weekInfo(week, r.campaign.plan),
     start,
     end,
     level: levelFor(r, week),
@@ -174,8 +183,8 @@ function weekSummary(week: Week, r: GameRecords, now: Now): WeekSummary {
     sessions,
     doneCount: sessions.filter((s) => s.state === 'done').length,
     checkIn,
-    checkInOpen: !checkIn && isCheckInOpen(week, now),
-    boss: { ...BOSSES[week], won: r.bossWins.some((b) => b.week === week) },
+    checkInOpen: !checkIn && isCheckInOpen(week, now, r.campaign),
+    boss: { ...bossFor(week, r.campaign.plan), won: r.bossWins.some((b) => b.week === week) },
   }
 }
 
@@ -183,13 +192,13 @@ function weekSummary(week: Week, r: GameRecords, now: Now): WeekSummary {
 function reminder(r: GameRecords, today: DateStr, summaries: SessionSummary[]): TodayReminder {
   const planFor = (s: SessionSummary) => {
     const level = levelFor(r, s.week)
-    const volume = volumeFor(level, s.week, r.logs)
+    const volume = volumeFor(level, s.week, r.logs, r.campaign)
     return { summary: planSummary(s.kind, level, volume), items: planItems(s.kind, level, volume) }
   }
   const session = summaries.find((s) => s.date === today) ?? null
   const plan = session ? planFor(session) : null
   const next = summaries.find((s) => s.date > today && s.state !== 'done') ?? null
-  const week = weekOf(today)
+  const week = weekOf(today, r.campaign)
   return {
     date: today,
     session,
@@ -204,9 +213,9 @@ export function gameState(r: GameRecords, now: Now): GameState {
   const today = now.date
   const events = eventsOf(r)
   const xp = sumXp(events)
-  const week = weekOf(today)
-  const current = effectiveWeek(today)
-  const summaries = SCHEDULE.map((s) => summarize(s, r, today))
+  const week = weekOf(today, r.campaign)
+  const current = effectiveWeek(today, r.campaign)
+  const summaries = r.campaign.schedule.map((s) => summarize(s, r, today))
 
   const todays = summaries.find((s) => s.date === today) ?? null
   const openThisWeek = summaries.filter((s) => s.week === current && s.state === 'open')
@@ -216,7 +225,7 @@ export function gameState(r: GameRecords, now: Now): GameState {
       ? todays
       : (openThisWeek.find((s) => s.date >= today) ?? openThisWeek[0] ?? (week ? upcoming : null))
 
-  const { start, end } = weekRange(current)
+  const { start, end } = weekRange(current, r.campaign)
   const days: DayCell[] = []
   for (let d = start; d <= end; d = addDays(d, 1)) {
     days.push({
@@ -235,12 +244,13 @@ export function gameState(r: GameRecords, now: Now): GameState {
 
   return {
     today,
-    dayNumber: dayNumber(today),
+    campaign: { plan: r.campaign.plan, start: r.campaign.start, end: r.campaign.end },
+    dayNumber: dayNumber(today, r.campaign),
     week,
     level: levelFor(r, current),
     xp,
     rank: rankInfo(xp),
-    totalSessions: SCHEDULE.length,
+    totalSessions: r.campaign.schedule.length,
     doneSessions: summaries.filter((s) => s.state === 'done').length,
     pot: potTotal(r.logs),
     baselineSaved: readBaseline(r) !== null,
@@ -256,22 +266,25 @@ export function gameState(r: GameRecords, now: Now): GameState {
 
 export function sessionDetail(s: ScheduledSession, r: GameRecords, now: Now): SessionDetail {
   const level = levelFor(r, s.week)
-  const volume = volumeFor(level, s.week, r.logs)
+  const volume = volumeFor(level, s.week, r.logs, r.campaign)
   const names: readonly string[] =
-    s.kind === 'strengthA' || s.kind === 'strengthB'
-      ? EXERCISES[s.kind]
-      : s.kind === 'home'
-        ? EXERCISES.home
-        : []
-  const segments = s.kind === 'cardio' ? runSegments(level) : null
+    s.kind === 'cardio' || s.kind === 'adventure' || s.kind === 'walk' || s.kind === 'longWalk'
+      ? []
+      : EXERCISES[s.kind]
+  const segments =
+    s.kind === 'cardio'
+      ? runSegments(level)
+      : s.kind === 'walk' || s.kind === 'longWalk'
+        ? walkSegments(s.kind, level)
+        : null
   return {
     session: summarize(s, r, now.date),
     level,
     sets: volume.sets,
-    rounds: volume.rounds,
+    rounds: roundsFor(s.kind, volume.rounds),
     run: segments
       ? {
-          description: describeRun(level),
+          description: isWalk(s.kind) ? 'An easy, steady walk' : describeRun(level),
           segments,
           totalMinutes: segments.reduce((t, x) => t + x.minutes, 0),
         }
@@ -279,15 +292,15 @@ export function sessionDetail(s: ScheduledSession, r: GameRecords, now: Now): Se
     exercises: names.map((name) => ({
       name,
       advice:
-        s.kind === 'home'
+        s.kind === 'home' || isYoga(s.kind)
           ? { lastDate: null, lastSets: [], addWeight: false }
           : weightAdvice(
               name,
               r.logs.filter((l) => l.id !== s.id),
             ),
     })),
-    adjustment: adjustmentFor(s, r.logs),
-    allowedDates: allowedDates(s.week, now.date),
+    adjustment: adjustmentFor(s, r.logs, r.campaign),
+    allowedDates: allowedDates(s.week, now.date, r.campaign),
   }
 }
 
@@ -301,26 +314,26 @@ export function checkInPreview(
   now: Now,
   partner: PartnerLink | null,
 ): CheckInPreview {
-  const sessions = SCHEDULE.filter((s) => s.week === week)
-  const averages = weeklyAverages(r.body)
+  const sessions = r.campaign.schedule.filter((s) => s.week === week)
+  const averages = weeklyAverages(r.body, 'weight', r.campaign)
   const avg = averages.find((a) => a.week === week)
   const prev = averages.find((a) => a.week === week - 1)
   const submitted = r.checkIns.find((c) => c.week === week) ?? null
   return {
     week,
-    name: WEEK_INFO[week].name,
-    open: isCheckInOpen(week, now),
-    opensOn: checkInOpensOn(week),
+    name: weekInfo(week, r.campaign.plan).name,
+    open: isCheckInOpen(week, now, r.campaign),
+    opensOn: checkInOpensOn(week, r.campaign),
     submitted,
     doneCount: sessions.filter((s) => r.logs.some((l) => l.id === s.id && l.status === 'done')).length,
     xpEarned: sumXp(eventsOf(r).filter((e) => e.week === week)),
     weightAverage: avg?.average ?? null,
     weightChange: avg && prev ? Math.round((avg.average - prev.average) * 10) / 10 : null,
-    unfinished: unfinishedSessions(week, r.logs)
+    unfinished: unfinishedSessions(week, r.logs, r.campaign)
       .map((s) => summarize(s, r, now.date))
       .filter((s) => !submitted || s.state === 'missed'),
     partner,
-    canUndo: !r.logs.some((l) => weekOf(l.date) === week && isAnswered(l)),
+    canUndo: !r.logs.some((l) => weekOf(l.date, r.campaign) === week && isAnswered(l)),
   }
 }
 
@@ -358,7 +371,7 @@ export function records(r: GameRecords): RecordRow[] {
 }
 
 export function progress(r: GameRecords): ProgressData {
-  const weeklyWeights = weeklyAverages(r.body, 'weight')
+  const weeklyWeights = weeklyAverages(r.body, 'weight', r.campaign)
   const events = eventsOf(r)
   return {
     healthDays: r.healthDays,
@@ -367,12 +380,12 @@ export function progress(r: GameRecords): ProgressData {
     weights: r.body.filter((b) => b.type === 'weight').sort((a, b) => a.date.localeCompare(b.date)),
     waists: r.body.filter((b) => b.type === 'waist').sort((a, b) => a.date.localeCompare(b.date)),
     weeklyWeights,
-    weeklyWaists: weeklyAverages(r.body, 'waist'),
+    weeklyWaists: weeklyAverages(r.body, 'waist', r.campaign),
     forecast: forecastEnd(weeklyWeights),
     tooFast: losingTooFast(weeklyWeights),
     records: records(r),
     doneSessions: r.logs.filter((l) => l.status === 'done').length,
-    totalSessions: SCHEDULE.length,
+    totalSessions: r.campaign.schedule.length,
     pot: potTotal(r.logs),
     xpByWeek: WEEKS.map((week) => ({ week, xp: sumXp(events.filter((e) => e.week === week)) })),
   }
@@ -382,9 +395,8 @@ export function badgeList(r: GameRecords) {
   return badges({
     logs: r.logs,
     performances: allPerformances(r),
-    weeklyWeights: weeklyAverages(r.body, 'weight'),
+    weeklyWeights: weeklyAverages(r.body, 'weight', r.campaign),
     targetWeight: r.settings.targetWeight,
+    campaign: r.campaign,
   })
 }
-
-export const CAMPAIGN = { start: START, end: END }

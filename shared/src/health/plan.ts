@@ -3,9 +3,9 @@
  * and whether that needs the player's say. The backend builds the plan for the preview, and builds it again
  * on apply, so nothing the browser sends can skip these rules.
  */
-import { END, SCHEDULE, START, weekOf } from '../plan.js'
-import type { LoggedSession } from '../sessions.js'
-import type { BonusWalk, DateStr, ScheduledSession, SessionKind, Week } from '../types.js'
+import { STANDARD, weekOf } from '../plan.js'
+import { parseSessionId, type LoggedSession } from '../sessions.js'
+import type { BonusWalk, Campaign, DateStr, SessionKind, Week } from '../types.js'
 import type { Level } from '../weeks.js'
 import type { HealthEntry, WorkoutEntry } from './types.js'
 
@@ -45,6 +45,7 @@ export interface ImportContext {
   body: { type: 'weight' | 'waist'; date: DateStr; value: number; source: 'manual' | 'health' }[]
   healthDays: { date: DateStr; steps: number | null; sleepMinutes: number | null }[]
   levelForWeek: (week: Week) => Level
+  campaign?: Campaign
 }
 
 const KIND_FOR: Record<WorkoutEntry['activity'], SessionKind[]> = {
@@ -54,6 +55,14 @@ const KIND_FOR: Record<WorkoutEntry['activity'], SessionKind[]> = {
   cycling: ['adventure'],
   strength: ['strengthA', 'strengthB'],
   other: [],
+}
+
+/** The sessions a workout can fill in the yoga plan. Phones report yoga as "other", with its own name. */
+function yogaKindsFor(w: WorkoutEntry): SessionKind[] {
+  if (w.activity === 'walking' || w.activity === 'hiking') return ['walk', 'longWalk']
+  return w.activity === 'other' && /yoga/i.test(w.rawActivity)
+    ? ['yogaFlow', 'yogaBalance', 'yogaRestore']
+    : []
 }
 
 const ACTIVITY_NAME: Record<WorkoutEntry['activity'], string> = {
@@ -99,8 +108,15 @@ function skipped(e: HealthEntry, label: string, note: string): ImportItem {
 
 export function buildImportPlan(entries: HealthEntry[], ctx: ImportContext): ImportItem[] {
   const items: ImportItem[] = []
+  const campaign = ctx.campaign ?? STANDARD
+  const yoga = campaign.plan === 'yoga'
+  const kindsFor = (w: WorkoutEntry) => (yoga ? yogaKindsFor(w) : KIND_FOR[w.activity])
   const outside = (e: HealthEntry) =>
-    e.date < START || e.date > END ? 'Outside the campaign' : e.date > ctx.today ? 'In the future' : null
+    e.date < campaign.start || e.date > campaign.end
+      ? 'Outside the campaign'
+      : e.date > ctx.today
+        ? 'In the future'
+        : null
 
   // Body measurements: the first reading of each day, as the plan weighs in on mornings.
   for (const type of ['weight', 'waist'] as const) {
@@ -215,11 +231,11 @@ export function buildImportPlan(entries: HealthEntry[], ctx: ImportContext): Imp
       items.push(skipped(w, label, `The same workout as ${dupOf.source} recorded`))
       continue
     }
-    if (w.activity === 'other') {
+    if (w.activity === 'other' && kindsFor(w).length === 0) {
       items.push(skipped(w, label, `${w.rawActivity} is not a Project 80 session type`))
       continue
     }
-    const week = weekOf(w.date)
+    const week = weekOf(w.date, campaign)
     if (!week) {
       items.push(skipped(w, label, 'Outside the campaign'))
       continue
@@ -240,13 +256,16 @@ export function buildImportPlan(entries: HealthEntry[], ctx: ImportContext): Imp
 
     const options: ImportTarget[] = []
     const conflicts: string[] = []
-    const sessions = SCHEDULE.filter((s) => s.week === week && KIND_FOR[w.activity].includes(s.kind)).sort(
-      (a, b) =>
-        Math.abs(Date.parse(a.date) - Date.parse(w.date)) - Math.abs(Date.parse(b.date) - Date.parse(w.date)),
-    )
+    const sessions = campaign.schedule
+      .filter((s) => s.week === week && kindsFor(w).includes(s.kind))
+      .sort(
+        (a, b) =>
+          Math.abs(Date.parse(a.date) - Date.parse(w.date)) -
+          Math.abs(Date.parse(b.date) - Date.parse(w.date)),
+      )
     for (const s of sessions) {
       // A walk only counts as the cardio session at level 1, where the run is a brisk walk.
-      if (w.activity === 'walking' && ctx.levelForWeek(week) !== 1) continue
+      if (!yoga && w.activity === 'walking' && ctx.levelForWeek(week) !== 1) continue
       const log = ctx.logs.find((l) => l.id === s.id)
       const target: ImportTarget = { type: 'session', sessionId: s.id }
       if (claimed.has(key(target))) continue
@@ -265,12 +284,13 @@ export function buildImportPlan(entries: HealthEntry[], ctx: ImportContext): Imp
     const free = options.filter(
       (o) => !conflicts.includes(o.type === 'session' ? o.sessionId : `walk-${o.date}`),
     )
-    const note = (t: ImportTarget) => describeTarget(t, SCHEDULE, w)
+    const note = (t: ImportTarget) => describeTarget(t, w)
     if (free.length > 0) {
-      // Walks default to the bonus walk; everything else to the nearest open session.
+      // Walks default to the bonus walk, unless walking is the plan; everything else to the nearest open session.
       // free is not empty here, so free[0] exists.
       const first = free[0]
-      const preferred = w.activity === 'walking' ? (free.find((o) => o.type === 'walk') ?? first) : first
+      const preferred =
+        !yoga && w.activity === 'walking' ? (free.find((o) => o.type === 'walk') ?? first) : first
       claimed.set(key(preferred), label)
       items.push({
         id: w.id,
@@ -318,11 +338,16 @@ const KIND_NOTE: Record<SessionKind, string> = {
   cardio: 'the cardio session',
   home: 'the home workout',
   adventure: 'adventure day',
+  yogaFlow: 'the yoga flow',
+  yogaBalance: 'balance yoga',
+  yogaRestore: 'restorative yoga',
+  walk: 'the easy walk',
+  longWalk: 'the long walk',
 }
 
-export function describeTarget(t: ImportTarget, schedule: ScheduledSession[], w?: WorkoutEntry): string {
+export function describeTarget(t: ImportTarget, w?: WorkoutEntry): string {
   if (t.type === 'session') {
-    const s = schedule.find((x) => x.id === t.sessionId)
+    const s = parseSessionId(t.sessionId)
     const base = s ? `${KIND_NOTE[s.kind]}, week ${s.week}` : t.sessionId
     return w?.activity === 'strength' ? `${base} (add your sets after)` : base
   }

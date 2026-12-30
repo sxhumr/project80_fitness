@@ -96,6 +96,8 @@ npm run dev                                # API on :8080, app on http://localho
 
 `users.seed.json` holds real passwords, so it is git-ignored. Running the seed again adds new players and leaves existing ones alone. Players change their own password in Settings. To reset a forgotten one: `npm run users:seed -w @project80/backend -- --reset-password <username>`.
 
+Everyone starts on the standard plan. To put a player on the yoga and walking plan, which runs for 40 days from any date: `npm run plan:start -w @project80/backend -- <username> yoga --start YYYY-MM-DD`. This only shows what would change; add `--apply` to do it. It clears the player's old records, after saving a copy in `backups/`.
+
 ### On your phone over home Wi-Fi
 
 ```bash

@@ -1,6 +1,7 @@
 import { strengthScore } from './engine.js'
-import { SCHEDULE } from './plan.js'
+import { STANDARD } from './plan.js'
 import type {
+  Campaign,
   DateStr,
   MissReason,
   Performance,
@@ -8,6 +9,7 @@ import type {
   SessionKind,
   SessionLog,
   SetEntry,
+  Week,
 } from './types.js'
 
 export const KIND_LABEL: Record<SessionKind, string> = {
@@ -16,6 +18,11 @@ export const KIND_LABEL: Record<SessionKind, string> = {
   cardio: 'Cardio',
   home: 'Home workout',
   adventure: 'Adventure day',
+  yogaFlow: 'Yoga flow',
+  yogaBalance: 'Balance yoga',
+  yogaRestore: 'Restorative yoga',
+  walk: 'Easy walk',
+  longWalk: 'Long walk',
 }
 
 /** Extra facts a log can carry, depending on the session type. */
@@ -42,6 +49,8 @@ export const METRIC = {
   pushUps: 'push-ups',
   longestJog: 'longest-jog',
   continuousKm: 'continuous-run-km',
+  treePose: 'tree-pose',
+  warrior: 'warrior-two',
 } as const
 
 export const METRIC_LABEL: Record<string, { label: string; unit: string }> = {
@@ -49,13 +58,21 @@ export const METRIC_LABEL: Record<string, { label: string; unit: string }> = {
   [METRIC.pushUps]: { label: 'Push-ups', unit: '' },
   [METRIC.longestJog]: { label: 'Longest jog', unit: 'min' },
   [METRIC.continuousKm]: { label: 'Run without stopping', unit: 'km' },
+  [METRIC.treePose]: { label: 'Tree pose, each side', unit: 's' },
+  [METRIC.warrior]: { label: 'Warrior II, each side', unit: 's' },
 }
 
 /** The plank in Strength B is held for time, so its "reps" are seconds. */
 export const PLANK_EXERCISE = 'Planks'
 
-export function sessionById(id: string): ScheduledSession | undefined {
-  return SCHEDULE.find((s) => s.id === id)
+export function sessionById(id: string, campaign: Campaign = STANDARD): ScheduledSession | undefined {
+  return campaign.schedule.find((s) => s.id === id)
+}
+
+/** The week and kind a session id names, whichever plan it belongs to. */
+export function parseSessionId(id: string): { week: Week; kind: SessionKind } | null {
+  const [, week, kind = ''] = /^w([1-6])-(\w+)$/.exec(id) ?? []
+  return Object.hasOwn(KIND_LABEL, kind) ? { week: Number(week) as Week, kind: kind as SessionKind } : null
 }
 
 /**
@@ -124,9 +141,13 @@ const ADJUSTMENT: Record<MissReason, string> = {
 }
 
 /** What last week's check-in changes about this session, if anything. */
-export function adjustmentFor(session: ScheduledSession, logs: SessionLog[]): string | null {
+export function adjustmentFor(
+  session: ScheduledSession,
+  logs: SessionLog[],
+  campaign: Campaign = STANDARD,
+): string | null {
   if (session.week === 1) return null
-  const previous = SCHEDULE.find((s) => s.week === session.week - 1 && s.kind === session.kind)
+  const previous = campaign.schedule.find((s) => s.week === session.week - 1 && s.kind === session.kind)
   const miss = previous && logs.find((l) => l.id === previous.id && l.status === 'missed')
   return miss && miss.reason ? ADJUSTMENT[miss.reason] : null
 }

@@ -12,6 +12,12 @@ import {
 /** How much of a file to look at before deciding what it is. */
 const SNIFF_BYTES = 64 * 1024
 
+/** Entries outside these days are dropped while reading. */
+export interface CampaignDates {
+  start: string
+  end: string
+}
+
 export interface ReadProgress {
   read: number
   total: number
@@ -32,10 +38,11 @@ const isIgnorable = (name: string) =>
 export async function readExport(
   file: Blob & { name: string },
   onProgress: (p: ReadProgress) => void = () => undefined,
+  { start, end }: CampaignDates = { start: START, end: END },
 ): Promise<NormalisedImport> {
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer())
   const isZip = head[0] === 0x50 && head[1] === 0x4b // "PK"
-  const collector = createAppleCollector({ since: START, until: END })
+  const collector = createAppleCollector({ since: start, until: end })
   const reader = createXmlReader(collector, appleAttributeFilter)
   // Kept in one object: the zip callbacks below change it, which TypeScript cannot follow for plain variables.
   const st: {

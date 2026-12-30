@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { NormalisedImport } from '@project80/shared'
+import type { CampaignDates } from './readExport'
 
 export type ReaderState =
   | { phase: 'idle' }
@@ -25,7 +26,7 @@ export function useExportReader() {
   useEffect(() => stop, [stop])
 
   const read = useCallback(
-    (file: File) => {
+    (file: File, dates: CampaignDates) => {
       stop()
       const w = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
       worker.current = w
@@ -46,7 +47,7 @@ export function useExportReader() {
         setState({ phase: 'error', message: 'The file could not be read.' })
         stop()
       }
-      w.postMessage(file)
+      w.postMessage({ file, dates })
     },
     [stop],
   )

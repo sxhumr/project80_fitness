@@ -12,6 +12,11 @@ const ROUTE: Record<SessionKind, string> = {
   cardio: 'run',
   home: 'home',
   adventure: 'adventure',
+  yogaFlow: 'home',
+  yogaBalance: 'home',
+  yogaRestore: 'home',
+  walk: 'run',
+  longWalk: 'run',
 }
 
 export const sessionPath = (s: Pick<ScheduledSession, 'id' | 'kind'>) => `/${ROUTE[s.kind]}/${s.id}`
@@ -35,5 +40,10 @@ export function formatLong(date: string): string {
   const [y = 1970, m = 1, d = 1] = date.split('-').map(Number)
   return LONG.format(new Date(Date.UTC(y, m - 1, d)))
 }
+
+const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+/** "31 January" */
+export const formatDayMonth = (date: string) => DAY_MONTH.format(new Date(`${date}T00:00:00Z`))
 
 export const kg = (n: number) => `${n.toFixed(1)} kg`

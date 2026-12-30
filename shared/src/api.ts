@@ -8,6 +8,7 @@ import type { LoggedSession, SessionDetails, WeightAdvice } from './sessions.js'
 import type {
   BodyEntry,
   BonusWalk,
+  Campaign,
   CheckIn,
   CheckInResult,
   DateStr,
@@ -100,6 +101,8 @@ export interface WeekSummary {
 
 export interface GameState {
   today: DateStr
+  /** The plan this person follows and its first and last day. */
+  campaign: Pick<Campaign, 'plan' | 'start' | 'end'>
   dayNumber: number
   /** Null before the campaign starts or after it ends. */
   week: Week | null

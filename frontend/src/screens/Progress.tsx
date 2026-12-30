@@ -10,7 +10,7 @@ import { HoldToConfirm } from '../components/motion/HoldToConfirm'
 import { XpByWeek } from '../components/XpByWeek'
 import { PillTabs } from '../components/motion/PillTabs'
 import { Button, Card, Empty, Field, H1, H2, Page, Status } from '../components/ui'
-import { formatLong, kg } from '../lib/format'
+import { formatDayMonth, formatLong, kg } from '../lib/format'
 
 export function Progress() {
   const progress = useProgress()
@@ -30,7 +30,7 @@ export function Progress() {
   )
 }
 
-function headline(p: ProgressData): { title: string; sub: string } {
+function headline(p: ProgressData, end: string): { title: string; sub: string } {
   const w = p.weeklyWeights
   const first = w[0]
   const last = w.at(-1)
@@ -48,13 +48,13 @@ function headline(p: ProgressData): { title: string; sub: string } {
         : `${kg(last.average)} weekly average`
   const sub =
     p.forecast !== null
-      ? `At this pace, an estimated ${kg(p.forecast)} by 31 January.`
+      ? `At this pace, an estimated ${kg(p.forecast)} by ${formatDayMonth(end)}.`
       : 'A forecast appears once there are two weekly averages.'
   return { title, sub }
 }
 
 function View({ p, s }: { p: ProgressData; s: GameState }) {
-  const { title, sub } = headline(p)
+  const { title, sub } = headline(p, s.campaign.end)
   const waistNow = p.waists.at(-1)
   const waistFirst = p.waists[0]
   return (
@@ -77,6 +77,7 @@ function View({ p, s }: { p: ProgressData; s: GameState }) {
           weekly={p.weeklyWeights}
           target={p.targetWeight}
           forecast={p.forecast}
+          campaign={s.campaign}
         />
       ) : (
         <Empty title="No weights yet">Add this morning's weight below.</Empty>
@@ -110,7 +111,11 @@ function View({ p, s }: { p: ProgressData; s: GameState }) {
       <section>
         <H2>Records since day 1</H2>
         {p.records.length === 0 ? (
-          <Empty title="No records yet">Save your baseline and log a strength session to start.</Empty>
+          <Empty title="No records yet">
+            {s.campaign.plan === 'yoga'
+              ? 'Fight a pose-holding boss to set your first one.'
+              : 'Save your baseline and log a strength session to start.'}
+          </Empty>
         ) : (
           <ul className="mt-2 flex flex-col">
             {p.records.map((r) => (

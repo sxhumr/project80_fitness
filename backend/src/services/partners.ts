@@ -7,7 +7,7 @@ import {
   INVITE_AGAIN_DAYS,
   KIND_LABEL,
   REVIEW_DAYS,
-  sessionById,
+  parseSessionId,
   type NotificationsData,
   type PartnersData,
   type ReviewDecisionRequest,
@@ -24,7 +24,7 @@ const SHOWN = 30
 const FALLBACK_NAME = 'Another player'
 
 const workoutTitle = (sessionId: string | null) => {
-  const s = sessionId === null ? undefined : sessionById(sessionId)
+  const s = sessionId === null ? undefined : parseSessionId(sessionId)
   return s ? { title: KIND_LABEL[s.kind], week: s.week } : null
 }
 const invitationKey = (linkId: string) => `invitation:${linkId}`
