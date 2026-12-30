@@ -16,17 +16,20 @@ The screenshots come from the read-only demo, a fictional player frozen on day 2
 
 ## Features
 
-- **A real campaign.** 23 December 2026 to 31 January 2027: six weeks, 29 scheduled sessions (strength, cardio, home circuit, adventure day) and a baseline on day 1.
+- **A real campaign.** The standard plan runs from 23 December 2026 to 31 January 2027: six weeks, 29 scheduled sessions (strength, cardio, home circuit, adventure day) and a baseline on day 1.
+- **A yoga and walking plan.** A gentler 40 days for anyone who wants no running or strength work: flow, balance and restorative yoga, plus easy and long walks. It starts on any date, has its own bosses and week names, skips the fitness baseline, and offers the same 29 sessions and 965 XP, so the leaderboard stays fair.
 - **Log it when it happened.** Every session can be logged on any day of its own week, past days included, and undone. Logging it again replaces it, so it never pays twice.
-- **XP and ranks from the logs.** The server works out XP every time from what was logged, so an edit, an undo or a restore can't corrupt it. A perfect season is exactly 965 XP, and a test proves it.
+- **XP and ranks from the logs.** The server works out XP every time from what was logged, so an edit, an undo or a restore can't corrupt it. A perfect season is exactly 965 XP on either plan, and tests prove it.
 - **Training that adapts.** A weekly check-in asks what stopped each unfinished session, then moves you up a level, repeats the level, or pauses for illness. Being too sore drops next week to two sets.
 - **Workouts in the app.**
   - **Run timer:** interval timer worked out from the clock, so it survives a locked phone or a reload, and it keeps the screen awake.
   - **Strength log:** sets and reps per exercise, with a nudge to add weight once every set reaches 12 reps.
-  - **Home circuit:** checklist by round.
+  - **Home circuit and yoga:** checklist by round, with breaths or hold times for each pose.
+  - **Walks:** the same timer, with an easy start and finish.
   - **Adventure day:** activity, minutes, distance and a note.
 - **The game layer.** Six bosses, seven badges, personal records, a rank-up screen and the "pot" for skipped sessions. Every boss screen says "Stop if anything hurts."
 - **Progress you can trust.** Weekly average weight, a forecast clearly labelled as an estimate, a warning (never a reward) if weight drops too fast, waist, records and XP by week.
+- **Apple Health import.** Bring in workouts, weight, waist, steps and sleep. The export is read on your phone, and nothing is saved until you have checked a preview.
 - **Your data stays yours.** Private accounts created by whoever runs the app, a JSON backup and restore, and no personal numbers in the code: target weight and time zone are settings.
 - **A leaderboard you opt in to.** Name, status and XP of the players who chose to appear, refreshed every 5 seconds while it is open. Off by default.
 - **Accountability partners.** Invite someone from the leaderboard to review the reasons for your missed workouts. They see only the workout, date, reason and note.
@@ -45,7 +48,8 @@ Open **[project80-nine.vercel.app](https://project80-nine.vercel.app)** and pres
 | Login, read-only demo, Vercel and Turso setup                                                                                         | Done, live on Vercel |
 | Seeded player accounts and the leaderboard                                                                                            | Done                 |
 | Offline support and installing as an app                                                                                              | Planned              |
-| Apple Health import                                                                                                                   | Planned              |
+| Apple Health import                                                                                                                   | Done                 |
+| Yoga and walking plan, with a plan and start date for each player                                                                     | Done                 |
 | Accountability partners: invitations, excuse reviews and in-app notifications                                                         | Done                 |
 | Partner challenges and verified sessions                                                                                              | Planned              |
 
@@ -96,7 +100,16 @@ npm run dev                                # API on :8080, app on http://localho
 
 `users.seed.json` holds real passwords, so it is git-ignored. Running the seed again adds new players and leaves existing ones alone. Players change their own password in Settings. To reset a forgotten one: `npm run users:seed -w @project80/backend -- --reset-password <username>`.
 
-Everyone starts on the standard plan. To put a player on the yoga and walking plan, which runs for 40 days from any date: `npm run plan:start -w @project80/backend -- <username> yoga --start YYYY-MM-DD`. This only shows what would change; add `--apply` to do it. It clears the player's old records, after saving a copy in `backups/`.
+### Put a player on the yoga plan
+
+Everyone starts on the standard plan. To put a player on the yoga and walking plan, which runs for 40 days from any date:
+
+```bash
+npm run plan:start -w @project80/backend -- <username> yoga --start YYYY-MM-DD         # shows what would change
+npm run plan:start -w @project80/backend -- <username> yoga --start YYYY-MM-DD --apply # does it
+```
+
+Without `--start`, day 1 is today. Applying it clears the player's old records, after saving a copy in `backups/`; their login, settings and partner stay. Use `standard` instead of `yoga`, without a start date, to go back.
 
 ### On your phone over home Wi-Fi
 
@@ -113,9 +126,9 @@ npm run check   # format, lint, types, all tests and production builds: what CI 
 npm test        # tests only
 ```
 
-- **33 tests for the rules in `shared/`.** They include the brief's own tests: 29 sessions, 965 XP for a perfect season, no double pay, records after a baseline, and check-in results.
-- **45 API tests.** Every data endpoint rejects a signed-out request, and the demo is refused on every write. They also cover login, expiry, the database-backed rate limit, past-date logging and undo, invalid input, bosses, check-ins, and backup and restore. A whole season logged twice still gives 965 XP.
-- **4 run timer tests.** They cover a locked phone, pausing and skipped intervals.
+- **66 tests for the rules in `shared/`.** They include the brief's own tests: 29 sessions, 965 XP for a perfect season, no double pay, records after a baseline, and check-in results. They also cover the yoga plan and reading Apple Health data.
+- **116 API tests.** Signed-out requests are rejected and the demo is refused on writes. They also cover login, expiry, the database-backed rate limit, past-date logging and undo, invalid input, bosses, check-ins, imports, the leaderboard, partners, switching plans, and backup and restore.
+- **47 app tests.** They cover the run timer (a locked phone, pausing, skipped intervals), reading an export file, sign-in guards, settings, the leaderboard, navigation and the shared motion components.
 
 ## Deploy to Vercel
 
@@ -143,6 +156,7 @@ With the GitHub repository connected, every push to `main` redeploys both projec
 
 ## Key decisions
 
+- **Each player has their own campaign.** The plan and its start date belong to the account, and every rule takes them from there, so two people can be on different days of different plans.
 - **XP is never stored.** It is calculated from the logs on every read, as the brief asked, which makes undo, restore and repeated logs safe by construction.
 - **Dates are strings in the player's time zone.** The server runs in UTC, so "today" comes from the time zone saved in settings. Otherwise a session logged at 00:30 in South Africa would land on the wrong day.
 - **libSQL instead of a SQLite file.** Vercel has no persistent disk, and the same driver runs a local file during development.
@@ -160,13 +174,13 @@ The repository holds no personal data: seeds, tests and screenshots use fictiona
 - **No sign-up.** Players are seeded from a file, and a forgotten password is reset from the command line. A username lock after five wrong passwords can keep a player out for 15 minutes.
 - **XP is self-reported.** Someone can log sessions they did not do, so the leaderboard is for friends, not prizes.
 - **Online only.** No offline support or installable app yet.
-- **One season.** Season 1 is built in. Cardio King and Iron Will need 10 cardio and 20 strength sessions, and Season 1 has 6 and 11, so for now they only show progress.
+- **One season.** Season 1 is built in. On the standard plan, Cardio King and Iron Will need 10 cardio and 20 strength sessions, and Season 1 has 6 and 11, so for now they only show progress. The yoga plan can earn both.
+- **Plans are set from the command line.** Players can't switch plan in the app, and switching starts their 40 days again.
 - **Some rules are assumptions** from the brief: sets by level, boss win conditions, one record per exercise per week, and the check-in opening at 17:00.
 
 ## Roadmap
 
 - Offline support, installing as an app (PWA)
-- Apple Health import, parsed on the phone with a preview before saving
 - Partners: verify sessions and set challenges
 
 ## Licence
