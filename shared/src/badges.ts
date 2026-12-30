@@ -1,7 +1,7 @@
 import { isWeekComplete } from './engine.js'
-import { SCHEDULE } from './plan.js'
+import { STANDARD, isWalk, isYoga } from './plan.js'
 import { METRIC, type LoggedSession } from './sessions.js'
-import type { DateStr, Performance, Week } from './types.js'
+import type { Campaign, DateStr, Performance, SessionKind, Week } from './types.js'
 import type { WeeklyAverage } from './weight.js'
 import { WEEKS, weekRange } from './weeks.js'
 
@@ -29,14 +29,22 @@ export interface BadgeData {
   performances: Performance[]
   weeklyWeights: WeeklyAverage[]
   targetWeight: number | null
+  campaign?: Campaign
 }
 
 const doneLogs = (logs: LoggedSession[]) =>
   logs.filter((l) => l.status === 'done').sort((a, b) => a.date.localeCompare(b.date))
 
-function countKind(logs: LoggedSession[], test: (kind: string) => boolean): LoggedSession[] {
-  const kinds = new Map(SCHEDULE.map((s) => [s.id, s.kind]))
-  return doneLogs(logs).filter((l) => test(kinds.get(l.id) ?? ''))
+function countKind(
+  logs: LoggedSession[],
+  campaign: Campaign,
+  test: (kind: SessionKind) => boolean,
+): LoggedSession[] {
+  const kinds = new Map(campaign.schedule.map((s) => [s.id, s.kind]))
+  return doneLogs(logs).filter((l) => {
+    const kind = kinds.get(l.id)
+    return kind !== undefined && test(kind)
+  })
 }
 
 function counter(
@@ -57,20 +65,30 @@ function counter(
   }
 }
 
-export function badges({ logs, performances, weeklyWeights, targetWeight }: BadgeData): BadgeStatus[] {
+export function badges({
+  logs,
+  performances,
+  weeklyWeights,
+  targetWeight,
+  campaign = STANDARD,
+}: BadgeData): BadgeStatus[] {
+  const yoga = campaign.plan === 'yoga'
   const done = doneLogs(logs)
-  const weekOfLog = new Map(SCHEDULE.map((s) => [s.id, s.week]))
+  const weekOfLog = new Map(campaign.schedule.map((s) => [s.id, s.week]))
 
   const perWeek = WEEKS.map((w) => done.filter((l) => weekOfLog.get(l.id) === w))
   const consistencyWeek = perWeek.find((l) => l.length >= 3)
 
-  const complete = WEEKS.map((w) => isWeekComplete(w, logs))
+  const complete = WEEKS.map((w) => isWeekComplete(w, logs, campaign))
   const pairEnd = WEEKS.find((w, i) => i > 0 && complete[i] && complete[i - 1])
 
+  const longWalk = countKind(logs, campaign, isWalk).find((l) => (l.minutes ?? 0) >= 45)
   const longestKm = performances
     .filter((p) => p.metric === METRIC.continuousKm)
     .sort((a, b) => a.date.localeCompare(b.date))
     .find((p) => p.value >= 2)
+
+  const distance = yoga ? longWalk : longestKm
 
   const legendaryWeek: Week | undefined =
     targetWeight === null ? undefined : weeklyWeights.find((a) => a.average <= targetWeight)?.week
@@ -102,10 +120,10 @@ export function badges({ logs, performances, weeklyWeights, targetWeight }: Badg
     },
     {
       id: 'distance-runner',
-      name: 'Distance Runner',
-      rule: 'Run 2 km without stopping',
-      earned: Boolean(longestKm),
-      earnedOn: longestKm?.date ?? null,
+      name: yoga ? 'Distance Walker' : 'Distance Runner',
+      rule: yoga ? 'Walk for 45 minutes in one session' : 'Run 2 km without stopping',
+      earned: Boolean(distance),
+      earnedOn: distance?.date ?? null,
       progress: null,
     },
     {
@@ -116,22 +134,22 @@ export function badges({ logs, performances, weeklyWeights, targetWeight }: Badg
           ? 'Weekly average reaches your target weight'
           : `Weekly average reaches ${targetWeight} kg`,
       earned: legendaryWeek !== undefined,
-      earnedOn: legendaryWeek ? weekRange(legendaryWeek).end : null,
+      earnedOn: legendaryWeek ? weekRange(legendaryWeek, campaign).end : null,
       progress: null,
     },
     counter(
       'cardio-king',
       'Cardio King',
-      '10 cardio sessions, carries into Season 2',
-      countKind(logs, (k) => k === 'cardio'),
+      yoga ? '10 walks from your plan' : '10 cardio sessions, carries into Season 2',
+      countKind(logs, campaign, (k) => k === 'cardio' || isWalk(k)),
       10,
     ),
     counter(
       'iron-will',
       'Iron Will',
-      '20 strength sessions, carries into Season 2',
-      countKind(logs, (k) => k.startsWith('strength')),
-      20,
+      yoga ? '15 yoga sessions' : '20 strength sessions, carries into Season 2',
+      countKind(logs, campaign, (k) => k.startsWith('strength') || isYoga(k)),
+      yoga ? 15 : 20,
     ),
   ]
 }

@@ -11,7 +11,7 @@ import {
 import { useGameState } from '../api/queries'
 import { LockedRow, TapCard } from '../components/TapCard'
 import { H1, Page } from '../components/ui'
-import { sessionPath } from '../lib/format'
+import { formatDayMonth, sessionPath } from '../lib/format'
 import { useOpenSections } from '../lib/useOpenSections'
 
 export function Campaign() {
@@ -35,7 +35,7 @@ function daysLeft(s: GameState): string {
   const left = 40 - s.dayNumber
   if (s.dayNumber < 1) return 'The campaign has not started yet'
   if (left <= 0) return 'The campaign is over'
-  return `${left} day${left === 1 ? '' : 's'} to 31 January`
+  return `${left} day${left === 1 ? '' : 's'} to ${formatDayMonth(s.campaign.end)}`
 }
 
 const STATUS_STYLE: Record<WeekSummary['status'], string> = {
@@ -50,7 +50,7 @@ function Map({ s }: { s: GameState }) {
   return (
     <div className="flex flex-col gap-4 px-5 pt-6 pb-8">
       <div>
-        <H1>Season 1</H1>
+        <H1>{s.campaign.plan === 'yoga' ? 'Yoga and walking' : 'Season 1'}</H1>
         <p className="mt-1 text-[16px] text-muted">
           {daysLeft(s)}. {s.doneSessions} of {s.totalSessions} sessions done.
         </p>

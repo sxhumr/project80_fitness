@@ -41,7 +41,7 @@ function open(me: Partial<Me>, path = '/settings') {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
   client.setQueryData(keys.me, { username: 'user-ann', displayName: 'Ann', showOnLeaderboard: false, ...me })
   client.setQueryData(keys.settings, settings)
-  client.setQueryData(keys.state, { baselineSaved: true })
+  client.setQueryData(keys.state, { baselineSaved: true, campaign: { plan: 'standard' } })
   const router = createMemoryRouter(
     [
       { path: '/settings', element: <Settings /> },

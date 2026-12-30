@@ -3,16 +3,15 @@
  * writes atomically, and returns what the screen needs. The rules themselves come from shared.
  */
 import {
-  BOSSES,
   BOSS_SAFETY,
   CHECK_IN_RESULT_TEXT,
-  END,
   EXERCISES,
   METRIC,
   PLANK_EXERCISE,
   REVIEW_DAYS,
-  START,
+  bossFor,
   buildImportPlan,
+  campaignFor,
   checkInResult,
   isSameTarget,
   levelForWeek,
@@ -28,6 +27,7 @@ import {
   type BossAttempt,
   type BossDetail,
   type BossResult,
+  type Campaign,
   type CheckInRequest,
   type CheckInResponse,
   type DateStr,
@@ -39,6 +39,7 @@ import {
   type ImportResult,
   type LogSessionRequest,
   type LoggedSession,
+  type PlanId,
   type RestoreResult,
   type Settings,
   type Week,
@@ -74,15 +75,15 @@ export function gameService(repo: GameRepository, clock: () => Date) {
     return xpChange(before, await repo.load())
   }
 
-  function assertInWeek(date: DateStr, week: Week, now: Now) {
-    const range = allowedDates(week, now.date)
+  function assertInWeek(date: DateStr, week: Week, now: Now, campaign: Campaign) {
+    const range = allowedDates(week, now.date, campaign)
     if (!range) throw conflict('That week has not started yet')
     if (date < range.min || date > range.max)
       throw badRequest(`Pick a date from ${range.min} to ${range.max}: any day of that week, up to today`)
   }
 
-  function assertCampaignDate(date: DateStr, now: Now) {
-    if (date < START || date > END) throw badRequest(`Pick a date in the campaign, ${START} to ${END}`)
+  function assertCampaignDate(date: DateStr, now: Now, { start, end }: Campaign) {
+    if (date < start || date > end) throw badRequest(`Pick a date in the campaign, ${start} to ${end}`)
     if (date > now.date) throw badRequest('That date is in the future')
   }
 
@@ -94,11 +95,12 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       body: r.body,
       healthDays: r.healthDays,
       levelForWeek: (week) => levelForWeek(week, r.checkIns),
+      campaign: r.campaign,
     }
   }
 
-  function findSession(id: string) {
-    const s = sessionById(id)
+  function findSession(id: string, campaign: Campaign) {
+    const s = sessionById(id, campaign)
     if (!s) throw notFound('No such session')
     return s
   }
@@ -111,13 +113,13 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async session(id: string) {
       const r = await repo.load()
-      return sessionDetail(findSession(id), r, nowFor(r))
+      return sessionDetail(findSession(id, r.campaign), r, nowFor(r))
     },
 
     async logSession(id: string, input: LogSessionRequest): Promise<XpChange> {
-      const s = findSession(id)
       const r = await repo.load()
-      assertInWeek(input.date, s.week, nowFor(r))
+      const s = findSession(id, r.campaign)
+      assertInWeek(input.date, s.week, nowFor(r), r.campaign)
 
       if (input.sets?.length) {
         if (s.kind !== 'strengthA' && s.kind !== 'strengthB')
@@ -144,8 +146,8 @@ export function gameService(repo: GameRepository, clock: () => Date) {
     },
 
     async undoLog(id: string): Promise<XpChange> {
-      findSession(id)
       const r = await repo.load()
+      findSession(id, r.campaign)
       const log = r.logs.find((l) => l.id === id)
       if (!log) throw notFound('That session has not been logged')
       if (log.status !== 'done')
@@ -155,7 +157,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async saveBaseline(input: BaselineRequest): Promise<XpChange> {
       const r = await repo.load()
-      assertCampaignDate(input.date, nowFor(r))
+      assertCampaignDate(input.date, nowFor(r), r.campaign)
       const old = readBaseline(r)
       return commit(r, [
         ...(old && old.date !== input.date
@@ -180,7 +182,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async putBody(type: BodyEntry['type'], date: DateStr, value: number): Promise<XpChange> {
       const r = await repo.load()
-      assertCampaignDate(date, nowFor(r))
+      assertCampaignDate(date, nowFor(r), r.campaign)
       return commit(r, [repo.putBody(type, date, value)])
     },
 
@@ -194,7 +196,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async putWalk(date: DateStr, minutes: number): Promise<XpChange> {
       const r = await repo.load()
-      assertCampaignDate(date, nowFor(r))
+      assertCampaignDate(date, nowFor(r), r.campaign)
       return commit(r, [repo.putWalk(date, minutes)])
     },
 
@@ -206,7 +208,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async boss(week: Week): Promise<BossDetail> {
       const r = await repo.load()
-      const boss = BOSSES[week]
+      const boss = bossFor(week, r.campaign.plan)
       const now = nowFor(r)
       const metric = boss.metric
       const best = metric
@@ -214,12 +216,12 @@ export function gameService(repo: GameRepository, clock: () => Date) {
             .filter((p) => p.metric === metric)
             .reduce<number | null>((m, p) => (m === null || p.value > m ? p.value : m), null)
         : null
-      const range = allowedDates(week, now.date)
+      const range = allowedDates(week, now.date, r.campaign)
       return {
         boss,
         safety: BOSS_SAFETY,
         won: r.bossWins.some((b) => b.week === week),
-        record: metric === METRIC.plank || metric === METRIC.longestJog ? best : null,
+        record: ['plank', 'jog', 'hold'].includes(boss.input) ? best : null,
         available: range !== null,
         allowedDates: range,
       }
@@ -227,7 +229,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
 
     async fightBoss(week: Week, date: DateStr, attempt: BossAttempt): Promise<BossResult> {
       const r = await repo.load()
-      assertInWeek(date, week, nowFor(r))
+      assertInWeek(date, week, nowFor(r), r.campaign)
       if (r.bossWins.some((b) => b.week === week)) throw conflict('This boss is already defeated')
       // The attempt is judged against results from before it, so it cannot beat itself.
       const prefix = `boss-w${week}:`
@@ -235,6 +237,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
         performances: allPerformances(r).filter((p) => !p.id.startsWith(prefix)),
         logs: r.logs,
         baseline: readBaseline(r),
+        plan: r.campaign.plan,
       })
       const writes = [
         repo.deletePerformancesWithPrefix(prefix),
@@ -243,7 +246,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       if (attempt.type === 'final') {
         writes.push(repo.putBody('weight', date, attempt.weight), repo.putBody('waist', date, attempt.waist))
       }
-      if (verdict.won) writes.push(repo.putBossWin(week, BOSSES[week].metric, date))
+      if (verdict.won) writes.push(repo.putBossWin(week, bossFor(week, r.campaign.plan).metric, date))
       const xp = await commit(r, writes)
       return { won: verdict.won, message: verdict.message, xp }
     },
@@ -269,7 +272,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       if (preview.submitted) throw conflict('This week has already been checked in')
       if (!preview.open) throw conflict(`The check-in opens on the evening of ${preview.opensOn}`)
 
-      const unfinished = unfinishedSessions(week, r.logs)
+      const unfinished = unfinishedSessions(week, r.logs, r.campaign)
       const missing = unfinished.filter((s) => !input.reasons[s.id])
       if (missing.length) throw badRequest(`Say what stopped: ${missing.map((s) => s.id).join(', ')}`)
       const extra = Object.keys(input.reasons).filter((id) => !unfinished.some((s) => s.id === id))
@@ -291,7 +294,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
         verified: false,
       }))
       const logs = [...r.logs, ...missed]
-      const result = checkInResult(week, logs, input.feel)
+      const result = checkInResult(week, logs, input.feel, r.campaign)
       const dueAt = new Date(clock().getTime() + REVIEW_DAYS * 86_400_000)
       await repo.apply([
         ...missed.map((l) => repo.putLog(l)),
@@ -313,7 +316,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       const r = await repo.load()
       if (!r.checkIns.some((c) => c.week === week)) throw notFound('That week has no check-in')
       if (r.checkIns.some((c) => c.week > week)) throw conflict('Undo the later check-ins first')
-      const missed = r.logs.filter((l) => l.status === 'missed' && weekOf(l.date) === week)
+      const missed = r.logs.filter((l) => l.status === 'missed' && weekOf(l.date, r.campaign) === week)
       if (missed.some(isAnswered))
         throw conflict('Your partner has already answered, so this check-in can no longer be undone')
       const ids = missed.map((l) => l.id)
@@ -375,7 +378,7 @@ export function gameService(repo: GameRepository, clock: () => Date) {
         filled.add(key)
 
         if (target.type === 'session' && entry.kind === 'workout') {
-          const session = sessionById(target.sessionId)
+          const session = sessionById(target.sessionId, r.campaign)
           writes.push(
             repo.putLog({
               id: target.sessionId,
@@ -410,6 +413,18 @@ export function gameService(repo: GameRepository, clock: () => Date) {
       }
       const xp = await commit(r, writes)
       return { applied: writes.length, refused, xp }
+    },
+
+    /**
+     * Puts the account on a plan and starts its 40 days again. The old records are removed, because they
+     * belong to sessions of the old campaign. Settings and the partner stay.
+     */
+    async startPlan(plan: PlanId, start: DateStr): Promise<void> {
+      await repo.apply([
+        ...repo.clearAll(),
+        ...repo.clearReviews(),
+        repo.putPlan(plan, plan === 'standard' ? null : campaignFor(plan, start).start),
+      ])
     },
 
     async progress() {
@@ -453,7 +468,8 @@ export function gameService(repo: GameRepository, clock: () => Date) {
     /** Replaces every record of the account with the backup's, in one atomic batch. */
     async restore(backup: Backup): Promise<RestoreResult> {
       const d = backup.data
-      const unknown = d.logs.find((l) => !sessionById(l.id))
+      const { campaign } = await repo.load()
+      const unknown = d.logs.find((l) => !sessionById(l.id, campaign))
       if (unknown) throw badRequest(`Unknown session in backup: ${unknown.id}`)
       await repo.apply([
         ...repo.clearAll(),

@@ -74,7 +74,7 @@ function Fight({ d, week }: { d: BossDetail; week: Week }) {
           {d.record !== null && (
             <p className="text-[16px] text-[#ddd6f6]">
               Your record: {d.record}
-              {d.boss.input === 'plank' ? ' s' : ' min'}
+              {d.boss.input === 'jog' ? ' min' : ' s'}
             </p>
           )}
           <AttemptForm
@@ -113,7 +113,7 @@ function Fight({ d, week }: { d: BossDetail; week: Week }) {
   )
 }
 
-function Stopwatch({ onStop }: { onStop: (seconds: number) => void }) {
+function Stopwatch({ pose, onStop }: { pose: string; onStop: (seconds: number) => void }) {
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [now, setNow] = useState(0)
   useEffect(() => {
@@ -141,7 +141,7 @@ function Stopwatch({ onStop }: { onStop: (seconds: number) => void }) {
           }
         }}
       >
-        {startedAt === null ? 'Start plank' : 'Stop'}
+        {startedAt === null ? `Start ${pose}` : 'Stop'}
       </Button>
     </div>
   )
@@ -181,6 +181,7 @@ function AttemptForm({
     plank: ['seconds'],
     goblet: ['kg', 'reps'],
     jog: ['minutes'],
+    hold: ['seconds'],
     final: ['weight', 'waist', 'plank', 'pushUps'],
   }
   const ready = needs[input].every((k) => (v[k] ?? '') !== '')
@@ -197,6 +198,8 @@ function AttemptForm({
         return { type: 'goblet', kg: num('kg'), reps: num('reps') }
       case 'jog':
         return { type: 'jog', minutes: num('minutes') }
+      case 'hold':
+        return { type: 'hold', seconds: num('seconds') }
       case 'final':
         return {
           type: 'final',
@@ -223,8 +226,14 @@ function AttemptForm({
       )}
       {input === 'plank' && (
         <>
-          <Stopwatch onStop={(s) => setV((x) => ({ ...x, seconds: String(s) }))} />
+          <Stopwatch pose="plank" onStop={(s) => setV((x) => ({ ...x, seconds: String(s) }))} />
           {field('seconds', 'Plank held (seconds)')}
+        </>
+      )}
+      {input === 'hold' && (
+        <>
+          <Stopwatch pose="hold" onStop={(s) => setV((x) => ({ ...x, seconds: String(s) }))} />
+          {field('seconds', 'Seconds held on your weaker side')}
         </>
       )}
       {input === 'goblet' && (

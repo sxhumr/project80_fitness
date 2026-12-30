@@ -104,6 +104,7 @@ export const bossAttemptSchema = z.strictObject({
     z.strictObject({ type: z.literal('plank'), seconds: plank }),
     z.strictObject({ type: z.literal('goblet'), kg, reps: z.number().int().min(1).max(100) }),
     z.strictObject({ type: z.literal('jog'), minutes }),
+    z.strictObject({ type: z.literal('hold'), seconds: plank }),
     z.strictObject({ type: z.literal('final'), weight, waist, plank, pushUps }),
   ]) satisfies z.ZodType<BossAttempt>,
 })

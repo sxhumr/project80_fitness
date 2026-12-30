@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, ne } from 'drizzle-orm'
-import { excuseStatus, type Week } from '@project80/shared'
+import { STANDARD, campaignFor, excuseStatus, type Week } from '@project80/shared'
 import type { Db } from '../db/client.js'
 import {
   accounts,
@@ -9,6 +9,7 @@ import {
   partnerLinks,
   performances,
   sessionLogs,
+  settings,
 } from '../db/schema.js'
 import type { XpRecords } from '../services/views.js'
 
@@ -31,7 +32,16 @@ export function leaderboardRepository(db: Db, now: () => Date) {
   return {
     async visiblePlayers(): Promise<RankedPlayer[]> {
       const [people, logs, walks, perfs, wins, reviews] = await db.batch([
-        db.select({ id: accounts.id, displayName: accounts.displayName }).from(accounts).where(visible),
+        db
+          .select({
+            id: accounts.id,
+            displayName: accounts.displayName,
+            plan: settings.plan,
+            campaignStart: settings.campaignStart,
+          })
+          .from(accounts)
+          .leftJoin(settings, eq(settings.accountId, accounts.id))
+          .where(visible),
         db
           .select({
             accountId: sessionLogs.accountId,
@@ -103,9 +113,18 @@ export function leaderboardRepository(db: Db, now: () => Date) {
         ]),
       )
       const players = new Map<number, RankedPlayer>()
-      for (const { id, displayName } of people) {
+      for (const { id, displayName, plan, campaignStart } of people) {
         if (displayName !== null)
-          players.set(id, { displayName, records: { logs: [], walks: [], performances: [], bossWins: [] } })
+          players.set(id, {
+            displayName,
+            records: {
+              campaign: plan ? campaignFor(plan, campaignStart ?? undefined) : STANDARD,
+              logs: [],
+              walks: [],
+              performances: [],
+              bossWins: [],
+            },
+          })
       }
       for (const { accountId, reason, sets, details, ...log } of logs)
         players.get(accountId)?.records.logs.push({

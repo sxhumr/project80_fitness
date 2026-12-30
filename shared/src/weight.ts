@@ -1,5 +1,5 @@
-import { weekOf } from './plan.js'
-import type { BodyEntry, Week } from './types.js'
+import { STANDARD, weekOf } from './plan.js'
+import type { BodyEntry, Campaign, Week } from './types.js'
 
 export interface WeeklyAverage {
   week: Week
@@ -10,10 +10,14 @@ export interface WeeklyAverage {
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 /** Progress is judged on weekly averages only, never on a single morning. */
-export function weeklyAverages(entries: BodyEntry[], type: BodyEntry['type'] = 'weight'): WeeklyAverage[] {
+export function weeklyAverages(
+  entries: BodyEntry[],
+  type: BodyEntry['type'] = 'weight',
+  campaign: Campaign = STANDARD,
+): WeeklyAverage[] {
   const byWeek = new Map<Week, number[]>()
   for (const e of entries) {
-    const week = e.type === type ? weekOf(e.date) : null
+    const week = e.type === type ? weekOf(e.date, campaign) : null
     if (week) byWeek.set(week, [...(byWeek.get(week) ?? []), e.value])
   }
   return [...byWeek.entries()]

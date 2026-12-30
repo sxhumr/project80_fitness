@@ -1,4 +1,13 @@
-import { dayNumber, weekRange, type BodyEntry, type WeeklyAverage } from '@project80/shared'
+import {
+  addDays,
+  dayNumber,
+  formatShort,
+  weekRange,
+  type BodyEntry,
+  type GameState,
+  type WeeklyAverage,
+} from '@project80/shared'
+import { formatDayMonth } from '../lib/format'
 
 const W = 350
 const H = 214
@@ -6,6 +15,9 @@ const LEFT = 34
 const RIGHT = 340
 const TOP = 20
 const BOTTOM = 180
+
+/** "23 Dec" */
+const tick = (date: string) => formatShort(date).slice(4)
 
 /**
  * Daily weights as faint dots, weekly averages as the line that matters, the goal in ember and the
@@ -16,11 +28,13 @@ export function WeightChart({
   weekly,
   target,
   forecast,
+  campaign,
 }: {
   entries: BodyEntry[]
   weekly: WeeklyAverage[]
   target: number | null
   forecast: number | null
+  campaign: GameState['campaign']
 }) {
   const values = [
     ...entries.map((e) => e.value),
@@ -32,15 +46,15 @@ export function WeightChart({
   const x = (day: number) => LEFT + ((day - 1) / 39) * (RIGHT - LEFT)
   const y = (v: number) => TOP + ((hi - v) / (hi - lo || 1)) * (BOTTOM - TOP)
   const mid = (week: WeeklyAverage['week']) => {
-    const { start, end } = weekRange(week)
-    return (dayNumber(start) + dayNumber(end)) / 2
+    const { start, end } = weekRange(week, campaign)
+    return (dayNumber(start, campaign) + dayNumber(end, campaign)) / 2
   }
   const line = weekly.map((a) => `${x(mid(a.week))},${y(a.average)}`).join(' ')
   const last = weekly.at(-1)
   const ticks = [...new Set([hi, Math.round((hi + lo) / 2), lo])]
 
   const label = `Weekly average weight${weekly.length ? `: ${weekly.map((a) => `week ${a.week} ${a.average} kg`).join(', ')}` : ''}${
-    forecast !== null ? `. Estimated ${forecast} kg by 31 January` : ''
+    forecast !== null ? `. Estimated ${forecast} kg by ${formatDayMonth(campaign.end)}` : ''
   }${target !== null ? `. Goal ${target} kg` : ''}.`
 
   return (
@@ -52,13 +66,13 @@ export function WeightChart({
           </text>
         ))}
         <text x={LEFT} y="206">
-          23 Dec
+          {tick(campaign.start)}
         </text>
         <text x={x(21)} y="206" textAnchor="middle">
-          12 Jan
+          {tick(addDays(campaign.start, 20))}
         </text>
         <text x={RIGHT} y="206" textAnchor="end">
-          31 Jan
+          {tick(campaign.end)}
         </text>
       </g>
       {target !== null && (
@@ -71,7 +85,7 @@ export function WeightChart({
       )}
       <g fill="#BFB1EC">
         {entries.map((e) => (
-          <circle key={e.date} cx={x(dayNumber(e.date))} cy={y(e.value)} r="4" />
+          <circle key={e.date} cx={x(dayNumber(e.date, campaign))} cy={y(e.value)} r="4" />
         ))}
       </g>
       {weekly.length > 1 && (

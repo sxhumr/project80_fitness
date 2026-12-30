@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { MissReason, NotificationType, SetEntry } from '@project80/shared'
+import type { MissReason, NotificationType, PlanId, SetEntry } from '@project80/shared'
 import type { SessionDetails } from '@project80/shared'
 
 /**
@@ -49,6 +49,9 @@ export const settings = sqliteTable('settings', {
   timeZone: text('time_zone').notNull().default('UTC'),
   /** The demo always shows the same day of the campaign. Null for real accounts. */
   fixedToday: text('fixed_today'),
+  plan: text('plan').$type<PlanId>().notNull().default('standard'),
+  /** Day 1 of a plan with no fixed dates. Null for the standard plan. */
+  campaignStart: text('campaign_start'),
 })
 
 export const sessionLogs = sqliteTable(

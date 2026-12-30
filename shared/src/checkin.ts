@@ -1,5 +1,5 @@
-import { SCHEDULE } from './plan.js'
-import type { DateStr, MissReason, ScheduledSession, SessionLog, Week } from './types.js'
+import { STANDARD } from './plan.js'
+import type { Campaign, DateStr, MissReason, ScheduledSession, SessionLog, Week } from './types.js'
 import { weekRange } from './weeks.js'
 
 export const MISS_REASONS: Record<MissReason, { label: string; pot: string; next: string }> = {
@@ -13,19 +13,27 @@ export const MISS_REASONS: Record<MissReason, { label: string; pot: string; next
 /** The check-in opens on the evening of the week's last day. The hour is an assumption. */
 export const CHECK_IN_HOUR = 17
 
-export function checkInOpensOn(week: Week): DateStr {
-  return weekRange(week).end
+export function checkInOpensOn(week: Week, campaign: Campaign = STANDARD): DateStr {
+  return weekRange(week, campaign).end
 }
 
-export function isCheckInOpen(week: Week, now: { date: DateStr; hour: number }): boolean {
-  const opens = checkInOpensOn(week)
+export function isCheckInOpen(
+  week: Week,
+  now: { date: DateStr; hour: number },
+  campaign: Campaign = STANDARD,
+): boolean {
+  const opens = checkInOpensOn(week, campaign)
   return now.date > opens || (now.date === opens && now.hour >= CHECK_IN_HOUR)
 }
 
 /** Sessions in the week with no "done" log. Each one gets a reason at the check-in. */
-export function unfinishedSessions(week: Week, logs: SessionLog[]): ScheduledSession[] {
+export function unfinishedSessions(
+  week: Week,
+  logs: SessionLog[],
+  campaign: Campaign = STANDARD,
+): ScheduledSession[] {
   const done = new Set(logs.filter((l) => l.status === 'done').map((l) => l.id))
-  return SCHEDULE.filter((s) => s.week === week && !done.has(s.id))
+  return campaign.schedule.filter((s) => s.week === week && !done.has(s.id))
 }
 
 export const CHECK_IN_RESULT_TEXT = {

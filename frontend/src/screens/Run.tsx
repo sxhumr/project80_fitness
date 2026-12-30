@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import type { RunSegmentKind, SessionDetail } from '@project80/shared'
+import { isWalk, type RunSegmentKind, type SessionDetail } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useLogSession } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
@@ -29,6 +29,9 @@ const MODE: Record<RunSegmentKind, { title: string; cue: string }> = {
   walk: { title: 'Walk', cue: 'Brisk walk. Get your breath back.' },
   cooldown: { title: 'Cool down', cue: 'Slow walk. Well done.' },
 }
+
+/** On a walking day the walk is the session, not the rest between jogs. */
+const WALKING = { title: 'Walk', cue: 'Steady pace. You should be able to talk.' }
 
 const storageKey = (id: string) => `p80-run-${id}`
 
@@ -70,6 +73,8 @@ function RunPanel({ d }: { d: SessionDetail }) {
   const next = live.segments[live.index + 1]
   if (!seg) return null
   const jogs = live.segments.filter((s) => s.kind === 'jog').length
+  const walking = isWalk(d.session.kind)
+  const mode = walking && seg.kind === 'walk' ? WALKING : MODE[seg.kind]
   const finished = live.finished || manual
 
   const act = (fn: (s: TimerState, at: number) => TimerState) => {
@@ -101,10 +106,8 @@ function RunPanel({ d }: { d: SessionDetail }) {
         {d.run.description}. {d.run.totalMinutes} min in all.
       </p>
       <div>
-        <h2 className="font-display text-[44px] leading-none font-extrabold text-gold">
-          {MODE[seg.kind].title}
-        </h2>
-        <p className="mt-1 text-[16px] text-[#ddd6f6]">{MODE[seg.kind].cue}</p>
+        <h2 className="font-display text-[44px] leading-none font-extrabold text-gold">{mode.title}</h2>
+        <p className="mt-1 text-[16px] text-[#ddd6f6]">{mode.cue}</p>
       </div>
       <div
         role="timer"
@@ -125,7 +128,7 @@ function RunPanel({ d }: { d: SessionDetail }) {
           />
         ))}
       </ol>
-      {seg.round > 0 && (
+      {seg.round > 0 && !walking && (
         <p className="text-[15px] font-semibold">
           Round {seg.round} of {Math.max(1, jogs)}
         </p>
@@ -143,7 +146,7 @@ function RunPanel({ d }: { d: SessionDetail }) {
         className="min-h-12 text-left text-[15px] font-semibold text-gold underline"
         onClick={() => setManual(true)}
       >
-        Already ran? Log it without the timer
+        Already {walking ? 'walked' : 'ran'}? Log it without the timer
       </button>
     </div>
   )
@@ -167,6 +170,7 @@ function FinishForm({
   const readOnly = useReadOnly()
   const log = useLogSession(d.session.id)
   const afterSave = useAfterSave()
+  const walking = isWalk(d.session.kind)
   const prev = d.session.log
   const [date, setDate] = useState(defaultDate(d))
   const [mins, setMins] = useState(String(minutes ?? prev?.minutes ?? d.run?.totalMinutes ?? ''))
@@ -176,7 +180,7 @@ function FinishForm({
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
     const details = {
-      ...(fromTimer ? { intervalsSkipped: skipped ?? 0, longestJogMinutes: longest ?? 0 } : {}),
+      ...(fromTimer && !walking ? { intervalsSkipped: skipped ?? 0, longestJogMinutes: longest ?? 0 } : {}),
       ...(continuous ? { continuousKm: Number(continuous) } : {}),
     }
     log.mutate(
@@ -201,10 +205,12 @@ function FinishForm({
       {fromTimer && (
         <Card className="bg-lilac">
           <p className="text-[16px]">
-            <b>Run finished.</b>{' '}
-            {skipped === 0
-              ? 'Every interval, no skips.'
-              : `${skipped} jog${skipped === 1 ? '' : 's'} skipped.`}
+            <b>{walking ? 'Walk finished.' : 'Run finished.'}</b>{' '}
+            {walking
+              ? 'Well done.'
+              : skipped === 0
+                ? 'Every interval, no skips.'
+                : `${skipped} jog${skipped === 1 ? '' : 's'} skipped.`}
           </p>
         </Card>
       )}
@@ -233,18 +239,20 @@ function FinishForm({
           onChange={(e) => setKm(e.target.value)}
         />
       </div>
-      <Field
-        id="continuous"
-        label="Longest stretch without stopping (km)"
-        type="number"
-        inputMode="decimal"
-        min={0}
-        max={100}
-        step={0.1}
-        value={continuous}
-        onChange={(e) => setContinuous(e.target.value)}
-        hint="Optional. 2 km earns the Distance Runner badge."
-      />
+      {!walking && (
+        <Field
+          id="continuous"
+          label="Longest stretch without stopping (km)"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          max={100}
+          step={0.1}
+          value={continuous}
+          onChange={(e) => setContinuous(e.target.value)}
+          hint="Optional. 2 km earns the Distance Runner badge."
+        />
+      )}
       <DoneOnField d={d} value={date} onChange={setDate} />
       {log.error && <Status kind="error">{errorMessage(log.error)}</Status>}
       <Button type="submit" disabled={readOnly || !date} busy={log.isPending}>

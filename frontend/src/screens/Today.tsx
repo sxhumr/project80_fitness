@@ -4,7 +4,7 @@ import { PillTabs } from '../components/motion/PillTabs'
 import { TodaySkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { RANKS, WEEK_INFO, type GameState, type TodayReminder } from '@project80/shared'
+import { RANKS, isWalk, type GameState, type TodayReminder } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useDeleteWalk, useGameState, useProgress, useNotifications, useSaveWalk } from '../api/queries'
 import { Hills } from '../art/Hills'
@@ -35,8 +35,10 @@ function Header({ s }: { s: GameState }) {
   const heading =
     s.week === null
       ? s.dayNumber < 1
-        ? `${1 - s.dayNumber} days to go`
-        : 'Season 1 complete'
+        ? `${1 - s.dayNumber} day${s.dayNumber === 0 ? '' : 's'} to go`
+        : s.campaign.plan === 'yoga'
+          ? 'Plan complete'
+          : 'Season 1 complete'
       : `Day ${s.dayNumber} of 40`
   // 16:9, cropped evenly from the 390 × 304 artwork so the flag clears the heading. Today's date moved
   // into the reminder card below.
@@ -48,7 +50,7 @@ function Header({ s }: { s: GameState }) {
           <h1 className="font-display text-[44px] leading-none font-extrabold">{heading}</h1>
           {s.week && (
             <p className="mt-1 text-[15px] font-semibold">
-              Level {s.level}, {WEEK_INFO[s.week].name}
+              Level {s.level}, {s.weeks[s.week - 1]?.name}
             </p>
           )}
         </div>
@@ -77,7 +79,8 @@ function Header({ s }: { s: GameState }) {
 }
 
 function todayLine(r: TodayReminder, s: GameState): string {
-  if (s.week === null) return s.dayNumber < 1 ? 'The campaign has not started yet' : 'Season 1 is complete'
+  if (s.week === null)
+    return s.dayNumber < 1 ? 'The campaign has not started yet' : 'All 40 days are complete'
   if (!r.session) return 'Today is a rest day'
   if (r.session.state === 'done') return `${r.session.title}: done`
   return r.session.title
@@ -110,7 +113,11 @@ function Reminder({ s }: { s: GameState }) {
       )}
       {open && r.session && (
         <ButtonLink to={sessionPath(r.session)} className="mt-4 w-full">
-          {r.session.kind === 'cardio' ? 'Start run' : 'Start session'}
+          {r.session.kind === 'cardio'
+            ? 'Start run'
+            : isWalk(r.session.kind)
+              ? 'Start walk'
+              : 'Start session'}
         </ButtonLink>
       )}
       {r.next && (
@@ -169,7 +176,8 @@ function LevelView({ s }: { s: GameState }) {
   const current = s.week ? s.weeks[s.week - 1] : null
   return (
     <>
-      {!s.baselineSaved && (
+      {/* The yoga plan has no fitness test, so nothing is measured against a baseline. */}
+      {!s.baselineSaved && s.campaign.plan !== 'yoga' && (
         <Card className="border-2 border-gold">
           <p className="font-display text-[22px] font-bold">Start with your baseline</p>
           <p className="mt-1 text-[15px] text-muted">

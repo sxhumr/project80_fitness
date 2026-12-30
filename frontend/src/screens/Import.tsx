@@ -1,6 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
-  SCHEDULE,
   describeTarget,
   isSameTarget,
   type ImportItem,
@@ -10,7 +9,7 @@ import {
   type NormalisedImport,
 } from '@project80/shared'
 import { errorMessage } from '../api/client'
-import { useImportApply, useImportPreview } from '../api/queries'
+import { useGameState, useImportApply, useImportPreview } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
 import { useExportReader } from '../health/useExportReader'
 import { Button, ButtonLink, Card, H1, H2, Page, Status, TopBar } from '../components/ui'
@@ -22,6 +21,7 @@ import { eventLabel, formatLong } from '../lib/format'
  */
 export function Import() {
   const readOnly = useReadOnly()
+  const campaign = useGameState().data?.campaign
   const reader = useExportReader()
   const preview = useImportPreview()
   const [result, setResult] = useState<(ImportResult & { strength: boolean }) | null>(null)
@@ -29,10 +29,10 @@ export function Import() {
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
-    if (!file) return
+    if (!file || !campaign) return
     setResult(null)
     preview.reset()
-    reader.read(file)
+    reader.read(file, campaign)
   }
 
   // Once the worker is done, ask the server for the preview.
@@ -80,14 +80,20 @@ export function Import() {
         ) : preview.data && normalised ? (
           <Review preview={preview.data} normalised={normalised} onDone={setResult} onCancel={startOver} />
         ) : (
-          <Choose onFile={onFile} />
+          <Choose onFile={onFile} disabled={!campaign} />
         )}
       </div>
     </Page>
   )
 }
 
-function Choose({ onFile }: { onFile: (e: ChangeEvent<HTMLInputElement>) => void }) {
+function Choose({
+  onFile,
+  disabled,
+}: {
+  onFile: (e: ChangeEvent<HTMLInputElement>) => void
+  disabled: boolean
+}) {
   return (
     <>
       <p className="text-[16px] text-muted">
@@ -108,6 +114,7 @@ function Choose({ onFile }: { onFile: (e: ChangeEvent<HTMLInputElement>) => void
           type="file"
           accept=".zip,.xml,application/zip,text/xml"
           className="sr-only"
+          disabled={disabled}
           onChange={onFile}
         />
       </label>
@@ -140,7 +147,7 @@ function Reading({ read, total }: { read: number; total: number }) {
   )
 }
 
-const targetLabel = (t: ImportTarget) => describeTarget(t, SCHEDULE)
+const targetLabel = (t: ImportTarget) => describeTarget(t)
 
 function Review({
   preview,

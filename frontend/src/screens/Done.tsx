@@ -1,5 +1,5 @@
 import { useLocation, useParams } from 'react-router'
-import { sessionById, type XpChange } from '@project80/shared'
+import { isWalk, parseSessionId, type XpChange } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useGameState, useUndoLog } from '../api/queries'
 import { Shield } from '../art/Shield'
@@ -16,7 +16,7 @@ export function Done() {
   const state = useGameState()
   const undo = useUndoLog()
   const readOnly = useReadOnly()
-  const session = sessionById(id)
+  const session = parseSessionId(id)
   const goBack = useBack('/')
 
   if (undo.isSuccess) {
@@ -74,7 +74,9 @@ export function Done() {
           </div>
         ) : (
           session && (
-            <p className="text-[16px]">Your {session.kind === 'cardio' ? 'run' : 'session'} is saved.</p>
+            <p className="text-[16px]">
+              Your {session.kind === 'cardio' ? 'run' : isWalk(session.kind) ? 'walk' : 'session'} is saved.
+            </p>
           )
         )}
         <Button className="mt-2" onClick={goBack}>

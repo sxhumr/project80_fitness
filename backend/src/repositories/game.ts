@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, inArray, isNull, like } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
-import { excuseStatus } from '@project80/shared'
+import { campaignFor, excuseStatus } from '@project80/shared'
 import type {
   BodyEntry,
   BonusWalk,
+  Campaign,
   CheckIn,
   HealthDay,
   LoggedSession,
   Performance,
+  PlanId,
   Settings,
   Week,
 } from '@project80/shared'
@@ -38,6 +40,7 @@ export interface StoredBossWin {
 /** Everything the game rules need for one account, read in one go. */
 export interface GameRecords {
   settings: Settings & { fixedToday: string | null }
+  campaign: Campaign
   logs: LoggedSession[]
   walks: BonusWalk[]
   performances: Performance[]
@@ -95,6 +98,7 @@ export function gameRepository(db: Db, accountId: number, now: () => Date = () =
           timeZone: row?.timeZone ?? 'UTC',
           fixedToday: row?.fixedToday ?? null,
         },
+        campaign: campaignFor(row?.plan ?? 'standard', row?.campaignStart ?? undefined),
         logs: logs.map((l) => ({
           id: l.sessionId,
           status: l.status,
@@ -323,6 +327,20 @@ export function gameRepository(db: Db, accountId: number, now: () => Date = () =
         .update(settings)
         .set({ targetWeight: s.targetWeight, timeZone: s.timeZone })
         .where(eq(settings.accountId, accountId))
+    },
+
+    putPlan(plan: PlanId, campaignStart: string | null): Write {
+      return db.update(settings).set({ plan, campaignStart }).where(mine(settings))
+    },
+
+    /** Removes the reviews of this account's missed workouts, and what told the partner about them. */
+    clearReviews(): Write[] {
+      return [
+        db.delete(excuseReviews).where(mine(excuseReviews)),
+        db
+          .delete(notifications)
+          .where(and(eq(notifications.actorId, accountId), like(notifications.key, 'excuses-to-review:%'))),
+      ]
     },
 
     /** Removes every game record of the account, keeping the account and its settings row. */

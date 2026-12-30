@@ -2,7 +2,7 @@ import { Handoff } from '../components/motion/Handoff'
 import { BaselineSkeleton } from '../components/skeletons'
 import { useState, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { START, type Baseline as BaselineValues } from '@project80/shared'
+import { type Baseline as BaselineValues } from '@project80/shared'
 import { errorMessage } from '../api/client'
 import { useGameState, useProgress, useSaveBaseline } from '../api/queries'
 import { useReadOnly } from '../auth/RequireAuth'
@@ -20,7 +20,7 @@ export function Baseline({ inSettings = false }: { inSettings?: boolean }) {
       <Handoff
         data={
           progress.data && state.data
-            ? { baseline: progress.data.baseline, today: state.data.today }
+            ? { baseline: progress.data.baseline, today: state.data.today, start: state.data.campaign.start }
             : undefined
         }
         error={progress.error ?? state.error}
@@ -28,7 +28,9 @@ export function Baseline({ inSettings = false }: { inSettings?: boolean }) {
         skeleton={<BaselineSkeleton />}
         label="your baseline"
       >
-        {(d) => <BaselineForm existing={d.baseline} today={d.today} inSettings={inSettings} />}
+        {(d) => (
+          <BaselineForm existing={d.baseline} today={d.today} start={d.start} inSettings={inSettings} />
+        )}
       </Handoff>
     </Page>
   )
@@ -37,10 +39,12 @@ export function Baseline({ inSettings = false }: { inSettings?: boolean }) {
 function BaselineForm({
   existing,
   today,
+  start,
   inSettings,
 }: {
   existing: (BaselineValues & { date?: string }) | null
   today: string
+  start: string
   inSettings: boolean
 }) {
   const readOnly = useReadOnly()
@@ -53,7 +57,7 @@ function BaselineForm({
     plank: existing?.plank.toString() ?? '',
     pushUps: existing?.pushUps.toString() ?? '',
   }
-  const savedDate = existing?.date ?? START
+  const savedDate = existing?.date ?? start
   const [date, setDate] = useState(savedDate)
   const [v, setV] = useState(saved)
   const { dialog, leave } = useUnsavedChanges(
@@ -88,7 +92,7 @@ function BaselineForm({
         id="date"
         label="Measured on"
         type="date"
-        min={START}
+        min={start}
         max={today}
         value={date}
         onChange={(e) => setDate(e.target.value)}

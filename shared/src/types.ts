@@ -2,7 +2,19 @@ import type { ExcuseStatus } from './excuses.js'
 
 export type DateStr = string // YYYY-MM-DD, local
 export type Week = 1 | 2 | 3 | 4 | 5 | 6
-export type SessionKind = 'strengthA' | 'strengthB' | 'cardio' | 'home' | 'adventure'
+export type SessionKind =
+  | 'strengthA'
+  | 'strengthB'
+  | 'cardio'
+  | 'home'
+  | 'adventure'
+  | 'yogaFlow'
+  | 'yogaBalance'
+  | 'yogaRestore'
+  | 'walk'
+  | 'longWalk'
+/** Which 40-day plan a person follows. */
+export type PlanId = 'standard' | 'yoga'
 export type MissReason = 'bored' | 'time' | 'sore' | 'ill' | 'circumstances'
 export type Feel = 'easy' | 'right' | 'hard'
 
@@ -11,6 +23,14 @@ export interface ScheduledSession {
   week: Week
   date: DateStr
   kind: SessionKind
+}
+
+/** One person's 40 days: the plan they follow, its dates and its sessions. */
+export interface Campaign {
+  plan: PlanId
+  start: DateStr
+  end: DateStr
+  schedule: readonly ScheduledSession[]
 }
 
 export interface SetEntry {
